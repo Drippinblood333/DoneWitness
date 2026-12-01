@@ -15,7 +15,8 @@ human-reviewed verification plan against the actual application and produces evi
 `PASS`, `FAIL`, or `UNKNOWN` receipts. No judge model is required for its deterministic verdict
 path.
 
-Coding agents can produce convincing code and confident completion reports while missing an edge case, weakening a test, or leaving a browser flow broken at runtime. DoneWitness is designed to evaluate a frozen set of acceptance criteria by executing observable checks and collecting evidence such as command output, test results, screenshots, browser logs, and HTTP responses.
+DoneWitness evaluates frozen acceptance criteria with explicit Chromium checks. By default it
+records browser observations and captures bounded application process logs when available.
 
 Its guiding ideas are:
 
@@ -108,7 +109,7 @@ and manifest paths. See the generic CI contract for safe handling of nonzero exi
 
 Direct execution remains the default: omitting `--isolation` is equivalent to
 `--isolation none`. It has the same M7 lifecycle and endpoint-attribution behavior and does not
-require Docker. New real verification runs emit receipt v4 with `isolation_mode: "none"` and
+require Docker. New runs from the current source emit receipt v5 with `isolation_mode: "none"` and
 `source_selection.mode: "current_worktree"`.
 
 ## Optional selected-revision verification
@@ -135,7 +136,7 @@ from the original caller path before worktree creation, and the run directory mu
 the disposable source.
 
 After application cleanup DoneWitness checks whether the disposable source became dirty, then
-removes and confirms only that exact worktree before finalizing evidence and receipt v4. Source
+removes and confirms only that exact worktree before finalizing evidence and receipts. Source
 mutation or unconfirmed worktree cleanup makes a non-FAIL run incomplete/`UNKNOWN` with exit `3`;
 a real browser assertion `FAIL` remains `FAIL`. Git is required only when `--revision` is supplied.
 No fetch, pull, clone, global prune, checkout, reset, or caller-worktree mutation is performed.
@@ -215,10 +216,15 @@ Inspect the completed bundle without rerunning the application or Chromium:
 donewitness inspect --run-dir .donewitness/demo-run
 ```
 
-A valid receipt-v2, receipt-v3, or receipt-v4 bundle reports its historical verdict and `Integrity: OK`. Invalid inspection
-input exits `2`; a manifest-binding mismatch or missing/corrupt evidence emits an integrity warning
-and exits `3`. Inspection never rewrites evidence or converts an integrity problem into an
-application `FAIL`.
+An intact receipt v2–v5 bundle reports its recorded verdict and `Integrity: OK`. For v5,
+inspection also requires `receipt.txt` to be a regular file in the run directory with exactly the
+UTF-8 bytes rendered from `receipt.json`. Historical v2–v4 bundles use the JSON receipt, manifest,
+and artifacts for inspection.
+
+Invalid inspection input exits `2`. Manifest-binding mismatches, missing or corrupt evidence, and
+missing, unreadable, unsafe, or mismatched v5 text receipts emit an integrity warning and exit `3`.
+Inspection is read-only and preserves the recorded verdict. `verify` runs the same inspection
+before reporting a trusted verdict or emitting its machine summary.
 
 Exit codes are stable: `0` is `PASS`, `1` is verification `FAIL`, `2` is invalid invocation/input,
 and `3` is `UNKNOWN` or incomplete verification. The readiness timeout defaults to 10,000 ms and
@@ -226,7 +232,7 @@ can be set from 100 to 60,000 ms with `--startup-timeout-ms`.
 
 Plan v3 adds four business-state assertions; see [Plan v3](PLANS.md).
 
-## Verification Plan versions (v1/v2 reference)
+## Verification Plan versions
 
 Plan v1 remains the published criteria-only format from M2. Its schema and canonical password-reset
 digest are unchanged:
@@ -299,7 +305,7 @@ The default evidence policy stores one small JSON browser-observation summary pe
 the baseline durable observation required for browser `PASS` or `FAIL` to become a conclusive
 `VerificationResult`; screenshots, traces, console errors, and network summaries are supplemental
 and cannot authorize a conclusive result by themselves. Rich captures require explicit run-level
-opt-in and are not fields in Plan v2. Defaults are bounded to 128 artifacts per run, eight per
+opt-in library settings. Defaults are bounded to 128 artifacts per run, eight per
 criterion, 16 MiB per artifact, and 256 KiB per textual artifact; console and network collection are
 capped at 100 and 200 entries respectively.
 
@@ -314,7 +320,7 @@ Artifacts and `evidence-manifest.json` are retained under the caller-supplied ru
 deletion are currently the caller's responsibility. Manifest SHA-256 values detect byte changes but
 are integrity indicators, not signatures, authentication, or cryptographic attestation.
 
-Receipt v2, v3, and v4 record the SHA-256 of the exact persisted manifest bytes. This detects accidental
+Receipts v2–v5 record the SHA-256 of the exact persisted manifest bytes. This detects accidental
 modification, stale or partially copied files, and unsynchronized artifact replacement when the
 receipt is trusted. It does not establish authenticity: an attacker able to modify the receipt,
 manifest, and artifacts can recompute all unkeyed hashes consistently.
@@ -323,7 +329,7 @@ Without `--revision`, Git provenance is captured read-only from the invocation d
 bounded Git commands. DoneWitness remains usable when Git is absent or the directory is outside a
 repository. When `dirty_worktree` is true, the recorded HEAD revision does not uniquely identify
 the current-worktree source bytes. With `--revision`, provenance instead identifies the exact clean
-disposable source commit while receipt v4 separately records caller HEAD/dirty state, the explicit
+disposable source commit while receipts v4 and v5 separately record caller HEAD/dirty state, the explicit
 post-run source state (`clean`, `dirty`, or `unknown`), and cleanup confirmation. An unavailable
 status inspection is recorded as `unknown`; it is not falsely reported as an application mutation.
 
@@ -333,8 +339,9 @@ Docker runs additionally record the fixed profile name, Docker server version, s
 image reference, and resolved local image ID. The ID identifies the exact local image used; it is
 not a registry signature, provenance attestation, or authenticity claim. Historical receipt v1 and
 v2 files remain loadable. Receipt v4 preserves all v3 fields and adds discriminated source
-selection plus repository-relative-or-external plan-source metadata. Historical v2/v3/v4 bundles
-remain inspectable; external plans never expose an absolute plan path in the receipt.
+selection plus repository-relative-or-external plan-source metadata. Receipt v5 keeps those fields
+and requires byte-for-byte agreement between the text receipt and the JSON receipt's text rendering.
+External plans never expose an absolute plan path in the receipt.
 
 The plan object loaded before execution remains the authoritative frozen snapshot. After run
 finalization DoneWitness canonically reloads the original plan path; a semantic change, deletion, or

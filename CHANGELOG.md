@@ -6,6 +6,13 @@ All notable user-visible changes to DoneWitness are documented here. The format 
 
 ## [Unreleased]
 
+### Fixed
+
+- New runs emit receipt v5 and check that `receipt.txt` is a safe regular file whose
+  UTF-8 bytes match the JSON receipt's text rendering. `verify` runs the same check
+  before reporting a trusted result. Historical receipt v2–v4 inspection keeps its
+  original JSON, manifest, and artifact checks.
+
 ## [0.2.0] - 2026-09-23
 
 ### Added
