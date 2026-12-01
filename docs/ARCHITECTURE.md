@@ -238,11 +238,11 @@ configuration are trusted. Redirecting hooks to an empty directory does not sand
 checkout filters or other locally configured Git behavior, and DoneWitness does not hydrate or
 otherwise manage Git LFS objects.
 
-Run inspection is read-only. It loads receipt v2, v3, or v4, compares its manifest digest to the current exact
-manifest bytes, applies existing artifact path/size/SHA-256 checks, and validates receipt evidence
-references and criterion associations. It does not rerun Chromium, replay criteria, repair files, or
-rewrite a historical verdict. These unkeyed digests are integrity indicators, not authentication:
-an attacker controlling the entire bundle can recompute them consistently.
+Run inspection is read-only. It loads receipt v2–v5, compares its manifest digest to the exact
+manifest bytes, checks artifact paths, sizes, and SHA-256 digests, and validates receipt evidence
+references and criterion associations. For v5 it also checks that `receipt.txt` is a regular file
+whose exact bytes match the v5 UTF-8 rendering. The recorded verdict remains authoritative after
+inspection succeeds. Someone who controls the entire bundle can recompute the unkeyed digests.
 
 ### CLI
 
@@ -252,13 +252,13 @@ empty run directory, a bounded startup timeout, optional `--revision`, optional
 current-worktree source selection are the defaults. It maps the completed
 receipt to `0`/`1`/`3` for `PASS`/`FAIL`/`UNKNOWN`, and uses `2` for invalid invocation or input.
 Business rules, browser code, lifecycle state, and receipt aggregation do not live in handlers.
-`inspect --run-dir` returns `0` for an intact v2/v3/v4 bundle, `2` for invalid input or an unsupported
+`inspect --run-dir` returns `0` for an intact v2–v5 bundle, `2` for invalid input or an unsupported
 receipt, and `3` for an integrity warning.
 
 v0.1 keeps text and JSON as outer presentation modes. The versioned JSON summary is emitted only
 after the receipt/manifest bundle is finalized and the existing read-only self-inspection succeeds;
 it references those authoritative files and does not independently decide the verdict. Its schema
-version is independent from receipt schema v4. CI-vendor integration remains outside core source,
+version is independent from the receipt schema. CI-vendor integration remains outside core source,
 and distribution smoke scripts remain release-test tooling rather than a product execution adapter.
 Linux/Windows support qualification is a release-testing claim, not a new domain model.
 
