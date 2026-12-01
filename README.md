@@ -86,10 +86,15 @@ A PASS covers the reviewed checks only. A valid plan does not prove that its
 criteria are complete. Missing requirements remain missing when every check passes.
 
 Runs contain `receipt.txt`, `receipt.json`, `evidence-manifest.json`, and bounded
-artifacts. `inspect` checks integrity without rerunning the app. Default observations
-record outcomes and step locations; new assertion diagnostics do not copy expected
-values or page contents. Screenshots/traces remain opt-in library captures. Hashes
-detect inconsistent changes, not forgery by someone who can rewrite the whole bundle.
+artifacts. `inspect` checks integrity without rerunning the app. For new runs from this
+source, receipt schema v5 requires `receipt.txt` to be a regular file whose UTF-8 bytes
+match the JSON receipt's text rendering. Historical v2–v4 bundles can be inspected
+with only the JSON receipt, manifest, and referenced artifacts.
+
+Default observations record outcomes and step locations. New assertion diagnostics
+omit expected values and page contents. Screenshots and traces remain opt-in library
+captures. Hashes detect inconsistent changes. Someone who can rewrite the whole bundle
+can also recompute its hashes.
 
 ## Boundaries and details
 

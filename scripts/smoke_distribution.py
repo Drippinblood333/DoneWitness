@@ -220,7 +220,7 @@ def smoke_distribution(artifact: Path, *, cli_only: bool) -> None:
             or summary.get("verdict") != "PASS"
             or summary.get("completed") is not True
             or summary.get("exit_code") != 0
-            or summary.get("receipt_schema_version") != 4
+            or summary.get("receipt_schema_version") != 5
         ):
             raise RuntimeError(f"unexpected machine summary: {summary!r}")
         for key in (
@@ -243,7 +243,7 @@ def smoke_distribution(artifact: Path, *, cli_only: bool) -> None:
         if "Integrity: OK" not in inspection.stdout:
             raise RuntimeError(f"unexpected inspection output: {inspection.stdout!r}")
         print(f"Machine summary: {verification.stdout.strip()}")
-        print("Receipt schema: 4")
+        print("Receipt schema: 5")
         print("Verification: PASS")
         print("Inspect: Integrity: OK")
 

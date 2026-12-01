@@ -73,6 +73,9 @@ Linux 可能需要额外安装 Chromium 系统依赖，参见 [CLI 指南](CLI_R
 先审阅验收标准，再修改 [示例计划](../examples/expenses.plan.json)中的操作和断言。
 依次执行 `validate`、`verify`、`inspect`，查看每项结果及其证据。
 
+当前源码的新运行生成 v5 回执。`inspect` 会逐字节核对 `receipt.txt` 与 JSON 回执的 UTF-8
+渲染。历史 v2–v4 归档只需 JSON 回执、证据清单和引用的证据文件即可通过完整性检查。
+
 | 退出码 | 含义 |
 | --- | --- |
 | 0 | PASS：声明的检查全部通过 |
