@@ -210,7 +210,7 @@ def browser_observation_bytes(run_dir: Path) -> tuple[bytes, ...]:
     )
 
 
-def test_direct_and_docker_pass_have_stable_semantics_and_v4_inspection(
+def test_direct_and_docker_pass_have_stable_semantics_and_v5_inspection(
     tmp_path: Path,
     capsys: CaptureFixture[str],
     docker_executable: str,
@@ -258,7 +258,7 @@ def test_direct_and_docker_pass_have_stable_semantics_and_v4_inspection(
     assert main(["inspect", "--run-dir", str(docker_run)]) == EXIT_SUCCESS
     inspected = capsys.readouterr()
     assert "Integrity: OK" in inspected.out
-    assert "Receipt schema: 4" in inspected.out
+    assert "Receipt schema: 5" in inspected.out
     assert not endpoint_accepts_connection(f"http://127.0.0.1:{docker_port}")
     assert managed_resources(docker_executable) == before
 
