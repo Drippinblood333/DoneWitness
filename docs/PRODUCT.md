@@ -35,9 +35,9 @@ The minimum user flow is:
 
 1. The user checks out the implementation to verify.
 2. The user authors or reviews a verification plan and freezes its acceptance criteria.
-3. The user invokes DoneWitness with the plan and application start command.
-4. DoneWitness validates the inputs, starts or connects to the local application, and runs declared checks.
-5. Each criterion receives `PASS`, `FAIL`, or `UNKNOWN` plus evidence references.
+3. The user supplies the plan, loopback base URL, run directory, and application start command.
+4. DoneWitness rejects an already-listening endpoint. If preflight succeeds, it starts the application, waits for TCP readiness, and runs the checks.
+5. Each criterion receives `PASS`, `FAIL`, or `UNKNOWN`. Conclusive results require evidence references.
 6. DoneWitness aggregates the run and writes a proof receipt.
 7. The user reviews the receipt and artifacts, then independently decides whether to accept the implementation.
 
@@ -60,7 +60,12 @@ hosted service, remote worker platform, or hostile-code security guarantee.
 
 ## Example workflow
 
-For “implement password reset,” a reviewer defines criteria for requesting an email, rejecting invalid and expired tokens, changing the password, invalidating the old password, and preventing token reuse. A deterministic plan exercises those behaviors against the local application. If token reuse succeeds, the related criterion is `FAIL`, the overall receipt is `FAIL`, and the receipt links to the browser trace, relevant request/response summary, and server output. If the email flow cannot be observed in the configured environment, that criterion is `UNKNOWN`, not a fabricated success.
+For a password reset flow, a reviewer defines checks for requesting an email, rejecting
+invalid and expired tokens, changing the password, invalidating the old password, and
+preventing token reuse. If the app accepts a reused token and a browser assertion fails
+with supporting evidence, the criterion and overall verdict are `FAIL`. The criterion
+references its browser observation. Traces and network summaries require library opt-in.
+If navigation to the local test inbox fails, the affected criterion is `UNKNOWN`.
 
 ## Success criteria
 

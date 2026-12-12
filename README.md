@@ -8,7 +8,7 @@
 [Quickstart](#try-it) · [Release notes](https://github.com/Drippinblood333/DoneWitness/releases/tag/v0.2.0) · [中文](https://github.com/Drippinblood333/DoneWitness/blob/main/docs/README.zh-CN.md)
 
 The DoneWitness CLI checks an AI-built web app locally in Chromium and writes a
-**PASS**, **FAIL**, or **UNKNOWN** receipt with evidence for each acceptance check.
+**PASS**, **FAIL**, or **UNKNOWN** receipt with evidence for each conclusive check.
 
 ![DoneWitness checks an expense app that says “Saved”. Validation and totals pass, but the expense disappears after navigation and persistence fails.](docs/assets/demo.gif)
 
@@ -59,7 +59,7 @@ donewitness verify --plan examples/expenses.plan.json \
 donewitness inspect --run-dir .donewitness/expenses
 ```
 
-Add `--fault wrong-total` to try the calculation defect. Choose a new run directory
+Add `--fault wrong-total` to try the calculation defect. Choose a new or empty run directory
 each time. `--app-command` must be the final DoneWitness option because everything
 after it belongs to your application command. `python -m donewitness` is equivalent
 to the console command. On Linux, Chromium may need system dependencies. See the
@@ -90,18 +90,22 @@ machine. No new runtime dependencies. [Measurements and limits](https://github.c
 4. Run `verify` with your local URL and startup command.
 5. Review the receipt and decide whether the covered behavior is acceptable.
 
-| Exit | Meaning |
+`validate` exits 0 for a valid plan and 2 for invalid input. `inspect` exits 0 for
+an intact bundle even when the verdict is FAIL or UNKNOWN. It exits 2 for invalid
+input and 3 for an integrity warning.
+
+| `verify` exit | Meaning |
 | --- | --- |
 | 0 | PASS: all declared checks passed with evidence |
-| 1 | FAIL: an assertion contradicted expected behavior |
+| 1 | FAIL: at least one check failed with evidence, even if the run was incomplete |
 | 2 | Invalid input or invocation |
-| 3 | UNKNOWN or incomplete: insufficient execution/evidence |
+| 3 | UNKNOWN or no trustworthy result |
 
 A PASS covers the reviewed checks only. A valid plan does not prove that its
 criteria are complete. Missing requirements remain missing when every check passes.
 
-Runs contain `receipt.txt`, `receipt.json`, `evidence-manifest.json`, and bounded
-artifacts. `inspect` checks integrity without rerunning the app. For new runs from this
+Finalized runs contain `receipt.txt`, `receipt.json`, `evidence-manifest.json`, and any
+captured artifacts. `inspect` checks integrity without rerunning the app. For new runs from this
 source, receipt schema v5 requires `receipt.txt` to be a regular file whose UTF-8 bytes
 match the JSON receipt's text rendering. Historical v2–v4 bundles can be inspected
 with only the JSON receipt, manifest, and referenced artifacts.
@@ -113,7 +117,8 @@ can also recompute its hashes.
 
 ## Ecosystem
 
-From this checkout, install the optional stdio server with `python -m pip install ".[mcp]"`.
+The MCP server and GitHub Action postdate the v0.2.0 demo checkout. From a checkout
+that includes them, install the optional stdio server with `python -m pip install ".[mcp]"`.
 See [Claude Code and Codex configuration](docs/ECOSYSTEM.md#local-mcp-server) and the
 [minimal GitHub Action workflow](docs/ECOSYSTEM.md#composite-github-action).
 Run only reviewed plans and apps. Use `contents: read` for checkout and add

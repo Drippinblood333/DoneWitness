@@ -63,6 +63,9 @@ python -m playwright install chromium
 donewitness --version
 ```
 
+On Linux, use `python -m playwright install --with-deps chromium` to install Chromium
+and its system dependencies together.
+
 The product is DoneWitness. Its PyPI distribution, Python import package, console command, and
 `python -m` package name all use the single lowercase identity `donewitness`. The equivalent module
 entry point is `python -m donewitness`.
@@ -107,10 +110,10 @@ donewitness verify --plan examples/greeting.plan.json --base-url http://127.0.0.
 The summary reports the verdict, completion state, exit code, receipt schema, and resolved receipt
 and manifest paths. See the generic CI contract for safe handling of nonzero exits.
 
-Direct execution remains the default: omitting `--isolation` is equivalent to
-`--isolation none`. It has the same M7 lifecycle and endpoint-attribution behavior and does not
-require Docker. New runs from the current source emit receipt v5 with `isolation_mode: "none"` and
-`source_selection.mode: "current_worktree"`.
+Direct execution (`--isolation none`) is the default and requires no Docker installation.
+New runs from the current source emit receipt v5. Direct runs record
+`execution.isolation_mode: "none"`. Without `--revision`, both direct and Docker runs
+record `source_selection.mode: "current_worktree"`.
 
 ## Optional selected-revision verification
 
@@ -129,19 +132,21 @@ donewitness verify \
 DoneWitness resolves the selector once to a lowercase 40-character commit ID, rejects revisions
 containing submodules/gitlinks, and creates a detached worktree under the system temporary
 directory with checkout hooks redirected to an empty hooks directory. This necessarily creates a
-temporary administrative worktree registration in the caller repository. The command runs with
-that worktree as its explicit working directory; direct mode can write that disposable source,
-while Docker mode binds the same selected root read-only. The plan is still loaded and frozen
+temporary administrative worktree registration in the caller repository. Direct mode runs
+the command in the writable worktree root. Docker mounts that root read-only at `/workspace`
+and runs the command there. The plan is still loaded and frozen
 from the original caller path before worktree creation, and the run directory must remain outside
 the disposable source.
 
-After application cleanup DoneWitness checks whether the disposable source became dirty, then
-removes and confirms only that exact worktree before finalizing evidence and receipts. Source
-mutation or unconfirmed worktree cleanup makes a non-FAIL run incomplete/`UNKNOWN` with exit `3`;
-a real browser assertion `FAIL` remains `FAIL`. Git is required only when `--revision` is supplied.
-No fetch, pull, clone, global prune, checkout, reset, or caller-worktree mutation is performed.
-The original HEAD, index, staged changes, unstaged changes, untracked files, and working files are
-excluded from the selected source and preserved. The local Git executable and local repository/user
+After application cleanup DoneWitness checks the disposable source, then attempts to remove
+that exact worktree and confirm its removal before finalizing evidence and receipts. If the
+source is dirty, its state is unknown, or cleanup is unconfirmed, `completed` is false.
+A finalized run then exits `3` for `UNKNOWN` unless a criterion has `FAIL` (exit `1`).
+Git is required only when `--revision` is supplied.
+The Git adapter does not fetch, pull, clone, prune globally, or switch or reset the caller's
+worktree. It preserves the caller's HEAD, index, staged changes, unstaged changes, and
+untracked files. Direct execution still gives the app the caller's permissions, including
+access outside the disposable directory. The local Git executable and local repository/user
 configuration remain trusted: disabling hooks is not a sandbox for arbitrary filters or other Git
 configuration, and DoneWitness does not manage Git LFS hydration.
 
@@ -217,27 +222,34 @@ a finalized receipt records `UNKNOWN` and lists any cleanup uncertainty under li
 For other startup errors reported in a receipt, check each criterion's reason for the
 cleanup warning.
 
-Inspect the completed bundle without rerunning the application or Chromium:
+## Inspection and exit codes
+
+Inspect a finalized bundle without rerunning the application or Chromium:
 
 ```console
 donewitness inspect --run-dir .donewitness/demo-run
 ```
 
-An intact receipt v2–v5 bundle reports its recorded verdict and `Integrity: OK`. For v5,
+For an intact receipt v2–v5 bundle, `inspect` exits `0` and prints the recorded verdict
+and `Integrity: OK`, even for `FAIL` or `UNKNOWN`. For v5,
 inspection also requires `receipt.txt` to be a regular file in the run directory with exactly the
 UTF-8 bytes rendered from `receipt.json`. Historical v2–v4 bundles use the JSON receipt, manifest,
 and artifacts for inspection.
 
-Invalid inspection input exits `2`. Manifest-binding mismatches, missing or corrupt evidence, and
+Invalid inspection input, including a missing or unsupported JSON receipt, exits `2`.
+Manifest-binding mismatches, missing or corrupt evidence, and
 missing, unreadable, unsafe, or mismatched v5 text receipts emit an integrity warning and exit `3`.
 Inspection is read-only and preserves the recorded verdict. `verify` runs the same inspection
 before reporting a trusted verdict or emitting its machine summary.
 
-Exit codes are stable: `0` is `PASS`, `1` is verification `FAIL`, `2` is invalid invocation/input,
-and `3` is `UNKNOWN` or incomplete verification. The readiness timeout defaults to 10,000 ms and
-can be set from 100 to 60,000 ms with `--startup-timeout-ms`.
+`validate --plan PATH` checks Plan v1, v2, or v3 offline. It prints the schema version,
+criterion count, and canonical digest and exits `0` for a valid plan. Invalid input exits `2`.
 
-Plan v3 adds four business-state assertions; see [Plan v3](PLANS.md).
+`verify` exits `0` for `PASS`, `1` for `FAIL`, `2` for invalid invocation or input, and `3`
+for `UNKNOWN` or failure to produce a trustworthy result. In a finalized bundle, any
+criterion with `FAIL` takes precedence over `UNKNOWN` and incomplete execution.
+The readiness timeout defaults to 10,000 ms. Use `--startup-timeout-ms` to set it
+from 100 to 60,000 ms.
 
 ## Verification Plan versions
 
@@ -290,16 +302,25 @@ Plan v2 adds one strict browser procedure per criterion:
 }
 ```
 
-See [`examples/greeting.plan.json`](../examples/greeting.plan.json). Procedures must start with
-`navigate`, contain an `assert_visible`, and use a timeout from 100 to 30,000 milliseconds. Unknown
-procedure or step syntax is invalid input. Navigation paths cannot leave the supplied local origin.
+See [`examples/greeting.plan.json`](../examples/greeting.plan.json). Plan v2 requires
+`assert_visible`. [Plan v3](PLANS.md) requires at least one of `assert_visible`,
+`assert_text`, `assert_value`, `assert_count`, or `assert_hidden` per procedure.
+Both versions require an initial `navigate` with a local path and use a
+per-step timeout of 100 to 30,000 ms (default 5,000). Unsupported step types and
+blank selectors are invalid input.
+
+Validation does not parse selector syntax. For example, `[` in `assert_visible` can
+produce `FAIL` in v2. After a failed assertion, v3 checks the locator and reports
+an invalid selector as `UNKNOWN`. Selector errors during `fill` or `click` yield
+`UNKNOWN` in both versions.
 
 The CLI and library accept only loopback `http` or `https` base URLs, launch Playwright-managed
 Chromium headlessly with a fixed 1280×720 viewport, and create a fresh `BrowserContext` for every
-criterion. TCP readiness only establishes that the configured endpoint accepts connections. This
-is browser-state isolation, not a sandbox: the application command executes with the current user's
-working directory, environment, and permissions, and a loaded page may make third-party requests.
+criterion. Fresh contexts isolate browser state. A loaded page may make third-party requests.
+Direct mode uses the caller's environment and permissions and runs in the invocation directory
+unless `--revision` selects a disposable worktree.
 
+TCP readiness only establishes that the configured endpoint accepts connections.
 Before starting the managed command, the CLI requires the configured endpoint to be closed. It then
 waits for the endpoint to begin accepting connections after startup. An already-listening endpoint
 is rejected with exit code `2` so an obvious stale or unrelated service cannot be attributed to the
@@ -308,13 +329,12 @@ identity or proof of port ownership.
 
 ## Evidence capture
 
-The default evidence policy stores one small JSON browser-observation summary per criterion. This is
-the baseline durable observation required for browser `PASS` or `FAIL` to become a conclusive
-`VerificationResult`; screenshots, traces, console errors, and network summaries are supplemental
-and cannot authorize a conclusive result by themselves. Rich captures require explicit run-level
-opt-in library settings. Defaults are bounded to 128 artifacts per run, eight per
-criterion, 16 MiB per artifact, and 256 KiB per textual artifact; console and network collection are
-capped at 100 and 200 entries respectively.
+When browser verification runs, the default policy attempts to store one small JSON
+browser observation per criterion. Each `PASS` or `FAIL` must reference an intact observation
+for that criterion. Screenshots, traces, console errors, and network summaries require
+explicit library opt-in and cannot replace the observation. Default limits are 128 artifacts
+per run, eight per criterion, 16 MiB per artifact, and 256 KiB per textual artifact.
+Console and network collection are capped at 100 and 200 entries respectively.
 
 Network summaries contain method, scheme, host, path, status, resource type, and success state. They
 exclude bodies, cookies, headers, URL query strings, and fragments. Console/runtime error and
@@ -362,7 +382,9 @@ process logs, their artifact digests, and the resulting manifest digest are inte
 
 ## Run directory
 
-Each completed or reviewable incomplete run is self-contained:
+If the executable cannot start in direct mode, a finalized `UNKNOWN` run contains only the
+three top-level files below. The manifest lists no artifacts and the criteria have no evidence references.
+Runs with captured evidence also include an `artifacts/` directory.
 
 ```text
 <run-dir>/
@@ -373,8 +395,8 @@ Each completed or reviewable incomplete run is self-contained:
     ...
 ```
 
-Application stdout and stderr are continuously drained into one bounded, best-effort-redacted
-process-log artifact. The retained log is explicitly marked when truncated. Screenshots and traces
+DoneWitness drains application stdout and stderr together. When there is output, it attempts
+to save one bounded, best-effort-redacted log and marks any truncation. Screenshots and traces
 remain opt-in library captures and may contain sensitive application data. Run retention and
 deletion remain the user's responsibility.
 
@@ -384,21 +406,21 @@ deletion remain the user's responsibility.
 - **Port already in use or already accepting connections:** choose another free port and pass the
   same value in `--base-url` and after the final `--app-command ... --port` argument. DoneWitness
   refuses to start the command when it cannot safely attribute an already-listening endpoint.
-- **Application never becomes ready:** check the configured host/port and inspect the process-log
-  artifact; increase `--startup-timeout-ms` only when startup legitimately needs more time.
+- **Application never becomes ready:** check the configured host/port and any available
+  process log. Increase `--startup-timeout-ms` only when startup legitimately needs more time.
 - **Run directory already contains files:** choose a new directory or explicitly empty the intended
   directory before starting. DoneWitness will not overwrite it.
 - **Docker is unavailable or too old:** Docker mode requires a reachable Docker Engine 28+ server
   using Linux containers. Direct mode remains available without Docker.
 - **Docker image is missing:** pull or build the selected image explicitly before verification;
   DoneWitness does not pull it.
-- **Docker run directory is rejected:** choose a new or empty path outside the current source root.
+- **Docker run directory is rejected:** choose a new or empty path outside the selected source root.
 - **Docker application never becomes ready:** ensure it binds `0.0.0.0` at the exact port used in
   the `127.0.0.1` base URL.
 - **Revision is rejected:** ensure the selector identifies one commit already available locally and
   that the selected tree contains no submodule/gitlink entries.
-- **Revision cleanup is unconfirmed:** treat exit `3` as incomplete, inspect the receipt limitation,
-  and use `git worktree list` to review the exact remaining registration; DoneWitness does not run a
+- **Revision cleanup is unconfirmed:** check the receipt limitations even on exit `1`.
+  Use `git worktree list` to review any remaining registration. DoneWitness does not run a
   repository-wide prune.
 
 The first release is deliberately limited to **locally runnable web applications** and a CLI-first experience. It will not be a hosted platform, coding-agent orchestrator, team dashboard, or general-purpose mobile and desktop testing system.
