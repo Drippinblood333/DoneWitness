@@ -137,7 +137,10 @@ def smoke_distribution(artifact: Path, *, cli_only: bool) -> None:
             or probe[1] != EXPECTED_VERSION
             or not _requires_python_is_supported_range(probe[2])
             or probe[3] != EXPECTED_DISTRIBUTION_NAME
-            or json.loads(probe[4]) != {"donewitness": "donewitness.cli:main"}
+            or json.loads(probe[4]) != {
+                "donewitness": "donewitness.cli:main",
+                "donewitness-mcp": "donewitness.mcp_server:main",
+            }
         ):
             raise RuntimeError(f"unexpected installed module probe: {probe!r}")
         installed_module = Path(probe[0])

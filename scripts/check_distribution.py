@@ -18,7 +18,10 @@ EXPECTED_IMPORT_PACKAGE = "donewitness"
 FORBIDDEN_IMPORT_PACKAGES = ("agentverify", "agentverify_evidence")
 EXPECTED_VERSION = "0.2.0"
 EXPECTED_REQUIRES_PYTHON_PARTS = frozenset({">=3.12", "<3.15"})
-EXPECTED_CONSOLE_SCRIPT = "donewitness.cli:main"
+EXPECTED_CONSOLE_SCRIPTS = {
+    "donewitness": "donewitness.cli:main",
+    "donewitness-mcp": "donewitness.mcp_server:main",
+}
 EXPECTED_LICENSE_EXPRESSION = "Apache-2.0"
 EXPECTED_PROJECT_URLS = {
     "Homepage": "https://github.com/Drippinblood333/DoneWitness",
@@ -226,8 +229,7 @@ def check_wheel(wheel: Path) -> None:
     _assert_pure_wheel(wheel_metadata)
     _assert_license_contents(license_contents, source="wheel")
     console_scripts = _console_script_mapping(entry_points)
-    expected_console_scripts = {"donewitness": EXPECTED_CONSOLE_SCRIPT}
-    if console_scripts != expected_console_scripts:
+    if console_scripts != EXPECTED_CONSOLE_SCRIPTS:
         raise ValueError(f"unexpected console scripts: {console_scripts!r}")
 
 
@@ -302,7 +304,8 @@ def main() -> int:
     print(f"Version: {EXPECTED_VERSION}")
     print(f"License-Expression: {EXPECTED_LICENSE_EXPRESSION}")
     print("Requires-Python: >=3.12,<3.15 (exact semantic bounds)")
-    print(f"Console script: donewitness = {EXPECTED_CONSOLE_SCRIPT}")
+    for name, target in EXPECTED_CONSOLE_SCRIPTS.items():
+        print(f"Console script: {name} = {target}")
     print(f"Python import package: {EXPECTED_IMPORT_PACKAGE}")
     print(
         "Forbidden import packages absent: "

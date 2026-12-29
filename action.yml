@@ -1,0 +1,80 @@
+name: DoneWitness
+description: Verify a reviewed web acceptance plan and retain a Proof Receipt
+inputs:
+  plan:
+    description: Plan v2 or v3 JSON path relative to working-directory
+    required: true
+  working-directory:
+    description: Application directory in the checkout
+    default: "."
+  base-url:
+    description: Free loopback origin the managed application will serve
+    default: "http://127.0.0.1:8765"
+  app-command:
+    description: Reviewed application argv as a JSON array of strings
+    required: true
+  python-version:
+    description: Python version for DoneWitness
+    default: "3.12"
+  comment:
+    description: Update a single DoneWitness comment on pull requests
+    default: "false"
+  upload-artifact:
+    description: Upload the verified receipt and evidence bundle
+    default: "false"
+outputs:
+  verdict:
+    description: PASS, FAIL or UNKNOWN, empty without an authoritative receipt
+    value: ${{ steps.verify.outputs.verdict }}
+  receipt-path:
+    description: Absolute path to the checked JSON receipt
+    value: ${{ steps.verify.outputs.receipt-path }}
+  run-dir:
+    description: Absolute path to the checked run directory
+    value: ${{ steps.verify.outputs.run-dir }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install DoneWitness and Chromium
+      shell: bash
+      run: |
+        python -I -m pip install "$GITHUB_ACTION_PATH"
+        python -I -m playwright install --with-deps --only-shell chromium
+    - name: Validate, verify and write the step summary
+      id: verify
+      shell: bash
+      env:
+        DW_PLAN: ${{ inputs.plan }}
+        DW_DIRECTORY: ${{ inputs.working-directory }}
+        DW_BASE_URL: ${{ inputs.base-url }}
+        DW_COMMAND: ${{ inputs.app-command }}
+        DW_UPLOAD: ${{ inputs.upload-artifact }}
+        DW_COMMENT: ${{ inputs.comment }}
+      run: python -I "$GITHUB_ACTION_PATH/scripts/github_action.py" verify
+    - name: Upload the checked run
+      id: upload
+      if: always() && inputs.upload-artifact == 'true' && steps.verify.outputs.run-dir != ''
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: ${{ steps.verify.outputs.artifact-name }}
+        path: ${{ steps.verify.outputs.run-dir }}
+        if-no-files-found: error
+    - name: Update the DoneWitness PR comment
+      if: always() && inputs.comment == 'true' && github.event_name == 'pull_request' && steps.verify.outputs.report != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DW_PR: ${{ github.event.pull_request.number }}
+        DW_REPORT: ${{ steps.verify.outputs.report }}
+        DW_ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+      run: python -I "$GITHUB_ACTION_PATH/scripts/github_action.py" comment
+    - name: Require a verified PASS
+      if: always()
+      shell: bash
+      env:
+        DW_VERDICT: ${{ steps.verify.outputs.verdict }}
+        DW_STATUS: ${{ steps.verify.outputs.status }}
+      run: python -I "$GITHUB_ACTION_PATH/scripts/github_action.py" gate
