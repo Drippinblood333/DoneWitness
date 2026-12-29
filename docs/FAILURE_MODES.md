@@ -7,7 +7,7 @@ application failures.
 | Condition | Classification | Receipt normally exists | Verdict | Exit | Reviewer action |
 | --- | --- | --- | --- | ---: | --- |
 | Invalid Plan | invalid input | no | none | 2 | fix schema/content before retrying |
-| Plan v1 execution request | unsupported executable input | no | none | 2 | supply executable Plan v2 |
+| Plan v1 execution request | unsupported executable input | no | none | 2 | supply executable Plan v2 or v3 |
 | Stale/pre-existing endpoint | attribution preflight failure | no | none | 2 | select a closed loopback port |
 | App start failure | operational | yes | `UNKNOWN` | 3 | inspect process evidence and command |
 | Readiness timeout | operational | yes | `UNKNOWN` | 3 | inspect logs, endpoint, and timeout |
@@ -26,7 +26,7 @@ application failures.
 | Worktree cleanup uncertainty | cleanup uncertainty | yes when finalizable | `UNKNOWN`, or `FAIL` remains dominant | 3 or 1 | inspect `git worktree list`; avoid global prune |
 | Interrupt | incomplete execution | usually yes if finalization succeeds | `UNKNOWN` | 3 | inspect bundle and confirm cleanup |
 | Inspect input error | invalid inspection input | existing target is not accepted | none | 2 | provide a supported complete run directory |
-| Inspect integrity mismatch | integrity uncertainty | existing receipt exists but is untrusted | historical verdict not reclassified | 3 | compare receipt, manifest, and artifacts |
+| Inspect integrity mismatch | integrity uncertainty | existing receipt exists but is untrusted | recorded verdict preserved | 3 | compare the JSON receipt, manifest, artifacts, and v5 text receipt |
 
 Exit `3` is never a pass. A finalized reviewable `UNKNOWN` may provide machine JSON, while a failure
 that prevents trusted finalization or final self-inspection provides diagnostics only.

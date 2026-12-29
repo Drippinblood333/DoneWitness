@@ -5,8 +5,8 @@ Plan v3. New assertions are rejected in v2 plans. `validate --plan` checks suppo
 plan formats offline; it does not verify application behavior. See [PLANS.md](PLANS.md)
 and [v0.2 evidence](releases/v0.2.0-evidence.md) for current qualification results.
 
-This is the public v0.1 qualification contract. See [VERSIONING.md](VERSIONING.md) for the
-pre-1.0 package and schema versioning policy.
+The table records the public v0.1 qualification contract. See [VERSIONING.md](VERSIONING.md)
+for the pre-1.0 package and schema versioning policy.
 
 | Area | v0.1 qualification |
 | --- | --- |
@@ -19,6 +19,17 @@ pre-1.0 package and schema versioning policy.
 | Inspect | manifest-bound receipt v2/v3/v4 bundles |
 | Evidence manifest | schema v1 |
 | CLI | stable exit codes, retained text output, machine-output schema v1 |
+
+New runs from the current source emit receipt v5. It carries the v4 JSON fields with schema
+version `5`. Read-only inspection also requires `receipt.txt` to be a regular file in the run
+directory, with exact UTF-8 bytes from the v5 text renderer. A missing, unreadable, unsafe, or
+mismatched text receipt produces an integrity warning and exit `3`. `verify` applies the same
+inspection before reporting a trusted result.
+
+Historical receipt v2–v4 bundles keep their original inspection contract. The JSON receipt,
+manifest, and referenced artifacts suffice, regardless of whether `receipt.txt` exists. Manifest
+schema v1 and machine-output schema v1 retain their formats. Clients handling both generations
+may see `receipt_schema_version` values `4` and `5` in the same machine-output schema.
 
 Upgrading DoneWitness does not rewrite old run directories. Supported historical receipts remain
 readable, and durable evidence bundles should be retained independently of the installed package

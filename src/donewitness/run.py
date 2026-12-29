@@ -45,6 +45,8 @@ from donewitness.isolation import (
 from donewitness.plan import PlanError, load_plan, plan_digest
 from donewitness.provenance import SourceProvenance, capture_source_provenance
 from donewitness.receipt import (
+    RECEIPT_JSON_FILENAME,
+    RECEIPT_TEXT_FILENAME,
     CurrentWorktreeSourceSelection,
     DirectExecutionMetadata,
     DockerExecutionMetadata,
@@ -52,10 +54,10 @@ from donewitness.receipt import (
     ExternalPlanSource,
     GitWorktreeSourceSelection,
     PlanSource,
-    ProofReceiptV4,
+    ProofReceiptV5,
     RepositoryPlanSource,
     SourceSelection,
-    build_receipt_v4,
+    build_source_aware_receipt,
     render_receipt_json,
     render_receipt_text,
 )
@@ -85,7 +87,7 @@ class RunOperationalError(Exception):
 class LocalVerificationOutcome:
     """Completed local orchestration outputs and their authoritative receipt."""
 
-    receipt: ProofReceiptV4
+    receipt: ProofReceiptV5
     run_root: Path
     receipt_json_path: Path
     receipt_text_path: Path
@@ -474,7 +476,8 @@ def verify_local_application(
             cleanup_confirmed=worktree_cleanup_confirmed,
         )
     )
-    receipt = build_receipt_v4(
+    receipt = build_source_aware_receipt(
+        ProofReceiptV5,
         plan=plan,
         results=results,
         completed=completed,
@@ -491,8 +494,8 @@ def verify_local_application(
         plan_source=plan_source,
         limitations=tuple(dict.fromkeys(limitations)),
     )
-    receipt_json_path = run_root / "receipt.json"
-    receipt_text_path = run_root / "receipt.txt"
+    receipt_json_path = run_root / RECEIPT_JSON_FILENAME
+    receipt_text_path = run_root / RECEIPT_TEXT_FILENAME
     try:
         _atomic_create_text(receipt_json_path, render_receipt_json(receipt))
         _atomic_create_text(receipt_text_path, render_receipt_text(receipt))
@@ -500,7 +503,9 @@ def verify_local_application(
         raise RunOperationalError("proof receipt could not be finalized") from error
 
     try:
-        inspect_run_directory(run_root)
+        inspection = inspect_run_directory(run_root)
+        if inspection.receipt != receipt:
+            raise RunIntegrityError("persisted JSON proof receipt differs from the finalized run")
     except (InspectionInputError, RunIntegrityError) as error:
         raise RunIntegrityError(
             f"new run failed final integrity self-check: {error}"

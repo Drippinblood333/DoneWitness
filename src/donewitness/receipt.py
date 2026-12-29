@@ -28,6 +28,8 @@ from donewitness.plan import SupportedVerificationPlan, plan_digest
 from donewitness.provenance import SourceProvenance
 
 _DIGEST_PATTERN = r"^sha256:[0-9a-f]{64}$"
+RECEIPT_JSON_FILENAME = "receipt.json"
+RECEIPT_TEXT_FILENAME = "receipt.txt"
 
 
 class ReceiptValidationError(ValueError):
@@ -319,12 +321,11 @@ class ProofReceiptV3(BaseModel):
         return self
 
 
-class ProofReceiptV4(BaseModel):
-    """M9 receipt recording source selection and authoritative plan provenance."""
+class _SourceAwareReceipt(BaseModel):
+    """Shared receipt data and validation for source-aware schemas."""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
-    schema_version: Literal[4] = 4
     task: NonBlankText
     plan_digest: NonBlankText
     overall_verdict: Verdict
@@ -357,7 +358,7 @@ class ProofReceiptV4(BaseModel):
         return criteria
 
     @model_validator(mode="after")
-    def require_consistent_overall_verdict(self) -> ProofReceiptV4:
+    def require_consistent_overall_verdict(self) -> _SourceAwareReceipt:
         expected = aggregate_receipt_verdict(
             [criterion.verdict for criterion in self.criteria],
             completed=self.completed,
@@ -404,12 +405,24 @@ class ProofReceiptV4(BaseModel):
         return self
 
 
+class ProofReceiptV4(_SourceAwareReceipt):
+    """M9 receipt recording source selection and authoritative plan provenance."""
+
+    schema_version: Literal[4] = 4
+
+
+class ProofReceiptV5(_SourceAwareReceipt):
+    """Receipt requiring a matching UTF-8 text rendering in the run directory."""
+
+    schema_version: Literal[5] = 5
+
+
 type SupportedProofReceipt = Annotated[
-    ProofReceiptV1 | ProofReceiptV2 | ProofReceiptV3 | ProofReceiptV4,
+    ProofReceiptV1 | ProofReceiptV2 | ProofReceiptV3 | ProofReceiptV4 | ProofReceiptV5,
     Field(discriminator="schema_version"),
 ]
 _SUPPORTED_RECEIPT_ADAPTER: TypeAdapter[SupportedProofReceipt] = TypeAdapter(
-    SupportedProofReceipt
+    cast(type[SupportedProofReceipt], SupportedProofReceipt)
 )
 
 
@@ -574,7 +587,9 @@ def build_receipt_v3(
     )
 
 
-def build_receipt_v4(
+def build_source_aware_receipt[ReceiptT: _SourceAwareReceipt](
+    receipt_type: type[ReceiptT],
+    /,
     *,
     plan: SupportedVerificationPlan,
     results: Sequence[VerificationResult],
@@ -586,8 +601,8 @@ def build_receipt_v4(
     source_selection: SourceSelection,
     plan_source: PlanSource,
     limitations: Sequence[str],
-) -> ProofReceiptV4:
-    """Build an M9 receipt without changing historical receipt schemas."""
+) -> ReceiptT:
+    """Build a source-aware receipt with the selected schema version."""
     plan_criteria = cast(Sequence[_ReceiptPlanCriterion], plan.criteria)
     indexed_results = _index_results(plan, results)
     ordered_results = tuple(indexed_results[criterion.id] for criterion in plan_criteria)
@@ -601,7 +616,7 @@ def build_receipt_v4(
         )
         for criterion, result in zip(plan_criteria, ordered_results, strict=True)
     )
-    return ProofReceiptV4(
+    return receipt_type(
         task=plan.task,
         plan_digest=plan_digest(plan),
         overall_verdict=aggregate_receipt_verdict(
@@ -645,7 +660,7 @@ def render_receipt_text(receipt: SupportedProofReceipt) -> str:
         f"Python: {receipt.environment.python_version}",
         f"Platform: {receipt.environment.platform}",
     ]
-    if isinstance(receipt, (ProofReceiptV2, ProofReceiptV3, ProofReceiptV4)):
+    if not isinstance(receipt, ProofReceiptV1):
         provenance = receipt.source_provenance
         lines.extend(
             (
@@ -666,7 +681,7 @@ def render_receipt_text(receipt: SupportedProofReceipt) -> str:
             lines.append(f"Source provenance reason: {provenance.reason}")
         if provenance.git_version is not None:
             lines.append(f"Git: {provenance.git_version}")
-        if isinstance(receipt, (ProofReceiptV3, ProofReceiptV4)):
+        if not isinstance(receipt, ProofReceiptV2):
             lines.append(f"Isolation mode: {receipt.execution.isolation_mode}")
             if isinstance(receipt.execution, DockerExecutionMetadata):
                 lines.extend(
@@ -677,7 +692,7 @@ def render_receipt_text(receipt: SupportedProofReceipt) -> str:
                         f"Docker image ID: {receipt.execution.image_id}",
                     )
                 )
-        if isinstance(receipt, ProofReceiptV4):
+        if isinstance(receipt, _SourceAwareReceipt):
             lines.append(f"Source selection: {receipt.source_selection.mode}")
             if isinstance(receipt.source_selection, GitWorktreeSourceSelection):
                 selection = receipt.source_selection

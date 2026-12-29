@@ -20,14 +20,15 @@ from donewitness.application import endpoint_accepts_connection
 from donewitness.cli import EXIT_FAIL, EXIT_PASS, EXIT_UNKNOWN, EXIT_USAGE, main
 from donewitness.domain import Verdict
 from donewitness.evidence import EvidenceKind, EvidenceStore
-from donewitness.inspection import RunIntegrityError, sha256_file
+from donewitness.inspection import RunIntegrityError, inspect_run_directory, sha256_file
 from donewitness.plan import load_plan, plan_digest
 from donewitness.receipt import (
     CurrentWorktreeSourceSelection,
     DirectExecutionMetadata,
-    ProofReceiptV4,
+    ProofReceiptV5,
     RepositoryPlanSource,
     load_receipt,
+    render_receipt_text,
 )
 
 REPOSITORY_ROOT = Path(__file__).parents[1]
@@ -238,7 +239,7 @@ def assert_review_directory(
     *,
     expected_verdict: Verdict,
     completed: bool,
-) -> tuple[ProofReceiptV4, set[EvidenceKind]]:
+) -> tuple[ProofReceiptV5, set[EvidenceKind]]:
     receipt_json = run_dir / "receipt.json"
     receipt_text = run_dir / "receipt.txt"
     manifest_path = run_dir / "evidence-manifest.json"
@@ -247,10 +248,12 @@ def assert_review_directory(
     assert manifest_path.is_file()
 
     receipt = load_receipt(receipt_json)
-    assert isinstance(receipt, ProofReceiptV4)
+    assert isinstance(receipt, ProofReceiptV5)
     assert receipt.overall_verdict is expected_verdict
     assert receipt.completed is completed
     assert f"Verdict: {expected_verdict.value}" in receipt_text.read_text(encoding="utf-8")
+    assert receipt_text.read_bytes() == render_receipt_text(receipt).encode("utf-8")
+    assert inspect_run_directory(run_dir).receipt == receipt
 
     store = EvidenceStore(run_dir)
     manifest = store.load_manifest()
@@ -302,7 +305,7 @@ def test_end_to_end_pass_creates_reviewable_outputs_and_cleans_process(
             completed=True,
         )
         assert receipt.criteria[0].evidence_refs
-        assert receipt.schema_version == 4
+        assert receipt.schema_version == 5
         assert isinstance(receipt.execution, DirectExecutionMetadata)
         assert isinstance(receipt.source_selection, CurrentWorktreeSourceSelection)
         assert isinstance(receipt.plan_source, RepositoryPlanSource)
@@ -369,7 +372,7 @@ def test_json_pass_is_one_object_with_resolved_created_paths(
         "exit_code": EXIT_PASS,
         "output_schema_version": 1,
         "receipt_json_path": str((run_dir / "receipt.json").resolve()),
-        "receipt_schema_version": 4,
+        "receipt_schema_version": 5,
         "receipt_text_path": str((run_dir / "receipt.txt").resolve()),
         "verdict": "PASS",
     }
@@ -378,6 +381,12 @@ def test_json_pass_is_one_object_with_resolved_created_paths(
         "receipt_text_path",
         "evidence_manifest_path",
     ))
+    moved = run_dir.rename(tmp_path / "relocated")
+    assert main(["inspect", "--run-dir", str(moved)]) == EXIT_PASS
+    inspected = capsys.readouterr()
+    assert "Verdict: PASS" in inspected.out
+    assert "Integrity: OK" in inspected.out
+    assert inspected.err == ""
 
 
 def test_real_run_manifest_tampering_is_reported_by_cli_inspect(
@@ -437,7 +446,7 @@ def test_repeat_runs_preserve_stable_semantics_and_browser_observation_bytes(
     capsys: CaptureFixture[str],
 ) -> None:
     run_dirs: list[Path] = []
-    receipts: list[ProofReceiptV4] = []
+    receipts: list[ProofReceiptV5] = []
     observations: list[bytes] = []
     for run_number in (1, 2):
         port = unused_tcp_port()
@@ -449,7 +458,7 @@ def test_repeat_runs_preserve_stable_semantics_and_browser_observation_bytes(
         )
         capsys.readouterr()
         loaded = load_receipt(run_dir / "receipt.json")
-        assert isinstance(loaded, ProofReceiptV4)
+        assert isinstance(loaded, ProofReceiptV5)
         manifest = EvidenceStore(run_dir).load_manifest()
         observation = next(
             artifact
@@ -515,7 +524,7 @@ def test_plan_change_after_cli_snapshot_warns_but_preserves_frozen_pass(
     captured = capsys.readouterr()
     receipt = load_receipt(run_dir / "receipt.json")
     summary = json.loads(captured.out)
-    assert isinstance(receipt, ProofReceiptV4)
+    assert isinstance(receipt, ProofReceiptV5)
     assert exit_code == EXIT_PASS
     assert summary["verdict"] == "PASS"
     assert summary["exit_code"] == EXIT_PASS
@@ -542,7 +551,7 @@ def test_real_verification_outside_git_remains_pass_with_unavailable_provenance(
 
     captured = capsys.readouterr()
     receipt = load_receipt(run_dir / "receipt.json")
-    assert isinstance(receipt, ProofReceiptV4)
+    assert isinstance(receipt, ProofReceiptV5)
     assert exit_code == EXIT_PASS
     assert "Verdict: PASS" in captured.out
     assert receipt.source_provenance.kind == "unavailable"
@@ -636,7 +645,7 @@ def test_end_to_end_real_assertion_fail_is_authoritative_and_cleans_process(
         assert summary["verdict"] == "FAIL"
         assert summary["completed"] is True
         assert summary["exit_code"] == EXIT_FAIL
-        assert summary["receipt_schema_version"] == 4
+        assert summary["receipt_schema_version"] == 5
         receipt, kinds = assert_review_directory(
             run_dir,
             expected_verdict=Verdict.FAIL,

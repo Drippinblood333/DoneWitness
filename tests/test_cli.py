@@ -381,13 +381,58 @@ def test_application_start_failure_produces_unknown_receipt_without_traceback(
     assert summary["verdict"] == "UNKNOWN"
     assert summary["completed"] is False
     assert summary["exit_code"] == EXIT_UNKNOWN
-    assert summary["receipt_schema_version"] == 4
+    assert summary["receipt_schema_version"] == 5
     assert Path(summary["receipt_json_path"]) == (run_dir / "receipt.json").resolve()
     assert captured.err == ""
     assert (run_dir / "receipt.json").is_file()
     assert (run_dir / "receipt.txt").is_file()
     assert (run_dir / "evidence-manifest.json").is_file()
     assert_no_traceback(captured.out, captured.err)
+
+
+@pytest.mark.parametrize(
+    ("output_format", "alteration"), [("json", "missing"), ("text", "changed")]
+)
+def test_verify_checks_persisted_text_before_reporting_a_result(
+    tmp_path: Path,
+    capsys: CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    output_format: str,
+    alteration: str,
+) -> None:
+    from donewitness import run
+
+    plan = tmp_path / "plan.json"
+    write_plan(plan)
+    run_dir = tmp_path / "run"
+    create_text = run._atomic_create_text
+
+    def alter_written_text(path: Path, content: str) -> None:
+        create_text(path, content)
+        if path.name == "receipt.txt":
+            if alteration == "missing":
+                path.unlink()
+            else:
+                path.write_bytes(b"tampered text")
+
+    monkeypatch.setattr(run, "_atomic_create_text", alter_written_text)
+
+    exit_code = main(
+        verify_args(
+            plan=plan,
+            run_dir=run_dir,
+            app_command=["donewitness-executable-that-does-not-exist"],
+            output_format=output_format,
+        )
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == EXIT_UNKNOWN
+    assert captured.out == ""
+    assert "integrity warning: new run failed final integrity self-check" in captured.err
+    assert "receipt.txt" in captured.err
+    assert "tampered text" not in captured.err
+    assert (run_dir / "receipt.json").is_file()
 
 
 def test_docker_isolation_requires_image_and_never_starts_application(

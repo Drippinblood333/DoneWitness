@@ -88,7 +88,9 @@ exit $donewitnessStatus
 `completed`, `exit_code`, `receipt_schema_version`, `receipt_json_path`, `receipt_text_path`, and
 `evidence_manifest_path`. Paths are resolved native absolute paths. Consumers must ignore unknown
 future fields and must use schema versions rather than internal Python classes. CLI-output schema
-versioning is independent from receipt schema versioning.
+versioning is independent from receipt schema versioning. New runs from the current source report
+`receipt_schema_version` `5`. Before emitting the summary, `verify` checks both receipts, the
+manifest, and the referenced artifacts. A final integrity warning exits `3` with stdout empty.
 
 For untrusted application code, use a disposable worker without unrelated credentials, grant the
 job minimum permissions, and treat retained evidence as sensitive. Prefer Docker isolation where

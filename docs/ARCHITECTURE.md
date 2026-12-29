@@ -81,6 +81,8 @@ exact commit, caller HEAD and dirty state, tri-state post-run source state (`cle
 cleanup confirmation, and never asserts that the application modified the source.
 Plan-source metadata records a POSIX repository-relative caller path with caller revision/dirty state
 or only `kind: external`; it never serializes an external absolute path.
+Receipt v5 keeps the v4 JSON fields and requires the persisted text receipt to match its deterministic
+UTF-8 rendering.
 
 The deterministic aggregate rule is:
 
@@ -207,13 +209,12 @@ orchestration then checks porcelain status, removes and confirms the exact workt
 path, and only afterward finalizes the manifest, results, and receipt. A dirty disposable source or
 unconfirmed removal makes the run incomplete unless an established `FAIL` dominates.
 
-Receipt construction remains pure and accepts either supported plan version through their shared
-task and criterion snapshots. The real CLI path emitted receipt v2 through M7; M8 changes new real
-runs to receipt v3; M9 changes new real runs to receipt v4 after hashing the exact persisted
-manifest bytes. It then atomically creates `receipt.json` and `receipt.txt` and performs the same
-read-only integrity inspection exposed by the CLI. Plan v1 golden receipt bytes/schema version 1
-and focused receipt-v2 loading/rendering remain unchanged. A final canonical reload of the original
-plan source warns about post-snapshot semantic drift without changing the frozen receipt or verdict.
+Receipt construction remains pure and uses the shared task and criterion snapshots of supported
+plans. The CLI emitted receipt v2 through M7, v3 in M8, and v4 beginning in M9. Current runs emit
+receipt v5 after hashing the exact persisted manifest bytes. The CLI atomically creates `receipt.json`
+and `receipt.txt` and performs the same read-only integrity inspection exposed by `inspect` before
+reporting a trusted result. A final canonical reload of the original plan source warns about
+post-snapshot semantic drift while preserving the frozen receipt and verdict.
 
 ### Source provenance and run inspection
 
@@ -238,27 +239,27 @@ configuration are trusted. Redirecting hooks to an empty directory does not sand
 checkout filters or other locally configured Git behavior, and DoneWitness does not hydrate or
 otherwise manage Git LFS objects.
 
-Run inspection is read-only. It loads receipt v2, v3, or v4, compares its manifest digest to the current exact
-manifest bytes, applies existing artifact path/size/SHA-256 checks, and validates receipt evidence
-references and criterion associations. It does not rerun Chromium, replay criteria, repair files, or
-rewrite a historical verdict. These unkeyed digests are integrity indicators, not authentication:
-an attacker controlling the entire bundle can recompute them consistently.
+Run inspection is read-only. It loads receipt v2–v5, compares its manifest digest to the exact
+manifest bytes, checks artifact paths, sizes, and SHA-256 digests, and validates receipt evidence
+references and criterion associations. For v5 it also checks that `receipt.txt` is a regular file
+whose exact bytes match the v5 UTF-8 rendering. The recorded verdict remains authoritative after
+inspection succeeds. Someone who controls the entire bundle can recompute the unkeyed digests.
 
 ### CLI
 
-The only v0.1 user interface and the composition root. It accepts Plan v2, a loopback base URL, an
+The CLI is the composition root. `verify` accepts Plan v2 or v3, a loopback base URL, an
 empty run directory, a bounded startup timeout, optional `--revision`, optional
 `--isolation {none,docker}` and local image reference, and a final application argv. Direct mode and
 current-worktree source selection are the defaults. It maps the completed
 receipt to `0`/`1`/`3` for `PASS`/`FAIL`/`UNKNOWN`, and uses `2` for invalid invocation or input.
 Business rules, browser code, lifecycle state, and receipt aggregation do not live in handlers.
-`inspect --run-dir` returns `0` for an intact v2/v3/v4 bundle, `2` for invalid input or an unsupported
+`inspect --run-dir` returns `0` for an intact v2–v5 bundle, `2` for invalid input or an unsupported
 receipt, and `3` for an integrity warning.
 
 v0.1 keeps text and JSON as outer presentation modes. The versioned JSON summary is emitted only
 after the receipt/manifest bundle is finalized and the existing read-only self-inspection succeeds;
 it references those authoritative files and does not independently decide the verdict. Its schema
-version is independent from receipt schema v4. CI-vendor integration remains outside core source,
+version is independent from the receipt schema. CI-vendor integration remains outside core source,
 and distribution smoke scripts remain release-test tooling rather than a product execution adapter.
 Linux/Windows support qualification is a release-testing claim, not a new domain model.
 

@@ -20,7 +20,7 @@ from donewitness.cli import EXIT_FAIL, EXIT_PASS, EXIT_UNKNOWN, EXIT_USAGE, main
 from donewitness.domain import Verdict
 from donewitness.receipt import (
     GitWorktreeSourceSelection,
-    ProofReceiptV4,
+    ProofReceiptV5,
     load_receipt,
 )
 from donewitness.worktree import GitWorktreeOperationalError, ManagedGitWorktree
@@ -112,9 +112,9 @@ def revision_args(
     ]
 
 
-def load_v4(run_dir: Path) -> ProofReceiptV4:
+def load_v5(run_dir: Path) -> ProofReceiptV5:
     receipt = load_receipt(run_dir / "receipt.json")
-    assert isinstance(receipt, ProofReceiptV4)
+    assert isinstance(receipt, ProofReceiptV5)
     return receipt
 
 
@@ -154,7 +154,7 @@ def test_revision_a_runs_while_caller_is_b_and_dirty_state_is_preserved(
     assert git(repo, "rev-parse", "HEAD") == revision_b
     assert git(repo, "status", "--porcelain=v1", "--untracked-files=normal") == caller_status
     assert git(repo, "worktree", "list", "--porcelain") == worktrees_before
-    receipt = load_v4(run_dir)
+    receipt = load_v5(run_dir)
     assert receipt.source_provenance.revision == revision_a
     assert receipt.source_provenance.dirty_worktree is False
     assert isinstance(receipt.source_selection, GitWorktreeSourceSelection)
@@ -208,7 +208,7 @@ def test_source_mutation_downgrades_pass_but_real_fail_dominates(
     ) == expected_exit
     capsys.readouterr()
 
-    receipt = load_v4(run_dir)
+    receipt = load_v5(run_dir)
     assert receipt.overall_verdict is expected_verdict
     assert receipt.completed is False
     assert isinstance(receipt.source_selection, GitWorktreeSourceSelection)
@@ -258,7 +258,7 @@ def test_cleanup_failure_is_structured_and_preserves_fail_dominance(
     ) == expected_exit
     capsys.readouterr()
 
-    receipt = load_v4(run_dir)
+    receipt = load_v5(run_dir)
     assert receipt.overall_verdict is expected_verdict
     assert receipt.completed is False
     assert isinstance(receipt.source_selection, GitWorktreeSourceSelection)
@@ -306,7 +306,7 @@ def test_unknown_post_run_source_state_is_truthful_and_preserves_fail_dominance(
     ) == expected_exit
     capsys.readouterr()
 
-    receipt = load_v4(run_dir)
+    receipt = load_v5(run_dir)
     assert receipt.overall_verdict is expected_verdict
     assert receipt.completed is False
     assert isinstance(receipt.source_selection, GitWorktreeSourceSelection)
@@ -424,7 +424,7 @@ def test_revision_mode_detects_drift_at_original_caller_plan_path(
     captured = capsys.readouterr()
     assert exit_code == EXIT_PASS
     assert "plan file changed after verification snapshot" in captured.err
-    receipt = load_v4(run_dir)
+    receipt = load_v5(run_dir)
     assert receipt.task == original_payload["task"]
     assert receipt.overall_verdict is Verdict.PASS
     assert isinstance(receipt.source_selection, GitWorktreeSourceSelection)
@@ -543,7 +543,7 @@ def test_revision_readiness_unknown_cleans_registered_worktree(
 
     assert main(args) == EXIT_UNKNOWN
     capsys.readouterr()
-    receipt = load_v4(run_dir)
+    receipt = load_v5(run_dir)
     assert receipt.overall_verdict is Verdict.UNKNOWN
     assert receipt.criteria[0].reason == "Application readiness timed out"
     assert isinstance(receipt.source_selection, GitWorktreeSourceSelection)
@@ -597,7 +597,7 @@ def test_revision_interrupt_cleans_application_and_registered_worktree(tmp_path:
     assert verifier.returncode == EXIT_UNKNOWN
     assert "Verdict: UNKNOWN" in stdout
     assert "Traceback" not in stderr
-    receipt = load_v4(run_dir)
+    receipt = load_v5(run_dir)
     assert receipt.criteria[0].reason == "Verification was interrupted"
     assert isinstance(receipt.source_selection, GitWorktreeSourceSelection)
     assert receipt.source_selection.cleanup_confirmed is True

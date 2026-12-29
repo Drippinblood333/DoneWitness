@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import os
+import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,15 +18,17 @@ from donewitness.evidence import (
     EvidenceStore,
 )
 from donewitness.receipt import (
+    RECEIPT_JSON_FILENAME,
+    RECEIPT_TEXT_FILENAME,
     ProofReceiptV2,
     ProofReceiptV3,
     ProofReceiptV4,
+    ProofReceiptV5,
     ReceiptCriterionResult,
     ReceiptLoadError,
     load_receipt,
+    render_receipt_text,
 )
-
-RECEIPT_JSON_FILENAME = "receipt.json"
 
 
 class InspectionInputError(ValueError):
@@ -40,7 +44,7 @@ class RunInspection:
     """Successful integrity inspection summary."""
 
     run_root: Path
-    receipt: ProofReceiptV2 | ProofReceiptV3 | ProofReceiptV4
+    receipt: ProofReceiptV2 | ProofReceiptV3 | ProofReceiptV4 | ProofReceiptV5
 
 
 def sha256_file(path: Path) -> str:
@@ -53,17 +57,19 @@ def sha256_file(path: Path) -> str:
 
 
 def inspect_run_directory(run_dir: Path) -> RunInspection:
-    """Validate receipt, manifest binding, artifact bytes, and criterion references."""
+    """Validate receipts, manifest binding, artifact bytes, and criterion references."""
     run_root = _resolve_run_root(run_dir)
     receipt_path = _resolve_run_file(run_root, RECEIPT_JSON_FILENAME, input_file=True)
     try:
         receipt = load_receipt(receipt_path)
     except ReceiptLoadError as error:
         raise InspectionInputError(str(error)) from error
-    if not isinstance(receipt, (ProofReceiptV2, ProofReceiptV3, ProofReceiptV4)):
+    if not isinstance(receipt, (ProofReceiptV2, ProofReceiptV3, ProofReceiptV4, ProofReceiptV5)):
         raise InspectionInputError(
             "receipt schema 1 does not include an evidence-manifest binding"
         )
+    if isinstance(receipt, ProofReceiptV5):
+        _validate_text_receipt(run_root / RECEIPT_TEXT_FILENAME, receipt)
 
     try:
         manifest_path = _resolve_run_file(
@@ -101,6 +107,29 @@ def inspect_run_directory(run_dir: Path) -> RunInspection:
     for criterion in receipt.criteria:
         _validate_criterion_evidence_authority(criterion, artifacts_by_path)
     return RunInspection(run_root=run_root, receipt=receipt)
+
+
+def _validate_text_receipt(path: Path, receipt: ProofReceiptV5) -> None:
+    expected = render_receipt_text(receipt).encode("utf-8")
+    label = f"text proof receipt ({RECEIPT_TEXT_FILENAME})"
+    try:
+        entry = path.lstat()
+        attributes = getattr(entry, "st_file_attributes", 0)
+        if not stat.S_ISREG(entry.st_mode) or attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise RunIntegrityError(f"{label} is not a safe regular file")
+        # On hosts with these flags, refuse links and avoid blocking if the entry changes.
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        flags |= getattr(os, "O_BINARY", 0)
+        with os.fdopen(os.open(path, flags), "rb") as source:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                raise RunIntegrityError(f"{label} is not a safe regular file")
+            matches = source.read(len(expected) + 1) == expected
+    except FileNotFoundError as error:
+        raise RunIntegrityError(f"{label} does not exist") from error
+    except OSError as error:
+        raise RunIntegrityError(f"{label} could not be read") from error
+    if not matches:
+        raise RunIntegrityError(f"{label} does not match the rendered JSON receipt")
 
 
 def _validate_criterion_evidence_authority(

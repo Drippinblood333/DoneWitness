@@ -22,7 +22,7 @@ from donewitness.receipt import (
     ProofReceiptV3,
     ProofReceiptV4,
     RepositoryPlanSource,
-    build_receipt_v4,
+    build_source_aware_receipt,
     load_receipt,
     render_receipt_json,
     render_receipt_text,
@@ -58,7 +58,8 @@ def build_v4(
     cleanup_confirmed: bool = True,
     post_run_source_state: Literal["clean", "dirty", "unknown"] = "clean",
 ) -> ProofReceiptV4:
-    return build_receipt_v4(
+    return build_source_aware_receipt(
+        ProofReceiptV4,
         plan=plan(),
         results=(
             VerificationResult(
