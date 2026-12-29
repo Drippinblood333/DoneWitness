@@ -66,7 +66,8 @@ Plans themselves may contain supplied inputs and must be handled accordingly.
 
 Plan v1/v2 formats, digests, and validation remain unchanged. New assertions require
 `schema_version: 3`; adding them to v2 is invalid. Version 0.1 clients reject v3.
-Receipts remain v4, manifests v1, and machine summaries v1. Old receipts remain
-inspectable. Plan v3 does not add a cryptographic attestation or a coverage guarantee.
+New runs from the current source emit receipt v5. Evidence manifests and machine summaries
+remain at schema v1. Historical v2–v4 bundles remain inspectable. Plan v3 does not add a
+cryptographic attestation or a coverage guarantee.
 
 Semantics follow the [Playwright Python assertion API](https://playwright.dev/python/docs/api/class-locatorassertions).

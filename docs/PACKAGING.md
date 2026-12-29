@@ -29,7 +29,8 @@ the artifact without the dev extra, runs `pip check`, verifies the `donewitness`
 path/version/metadata, rejects both superseded import packages, confirms the installed entry-point
 metadata exposes only `donewitness = donewitness.cli:main`, and invokes that installed console
 entrypoint for `--version`, `--help`, offline v3 validation,
-the maintained direct Chromium sample, all three expense variants, and receipt-v4 inspection.
+the maintained direct Chromium sample, all three expense variants, and inspection of the newly
+generated receipt v5 bundle.
 It does not use
 a repository-local console script. Use `--cli-only` for the Windows sdist minimum smoke.
 
