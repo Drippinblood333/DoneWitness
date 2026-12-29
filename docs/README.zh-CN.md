@@ -1,12 +1,60 @@
 # DoneWitness
 
-**AI 说完成了，让应用行为和证据来回答。**
-
 [English](../README.md) · [v0.2.0 发布说明](https://github.com/Drippinblood333/DoneWitness/releases/tag/v0.2.0) · [PyPI](https://pypi.org/project/donewitness/)
 
-DoneWitness 是面向本地 Web 应用的独立验收 CLI。它执行你预先审阅的验收计划，
-运行真实 Chromium，并生成可检查的 **PASS / FAIL / UNKNOWN** 回执。
+DoneWitness 是一款命令行工具，在 Chromium 中按你审阅过的验收计划检查 AI 编写的本地 Web 应用，
+并生成回执，列出每项检查的 **PASS**、**FAIL** 或 **UNKNOWN** 结论及相应证据。
+
+![DoneWitness 检查记账应用。页面显示“Saved”，输入校验和金额计算均通过，但重新打开页面后记录消失，持久化检查失败。](assets/demo.gif)
+
+## 开始使用
+
+在 [v0.2.0 仓库根目录](#获取示例)下激活 Python 3.12–3.14 虚拟环境，用 Bash 运行以下命令。
+
+```bash
+python -m pip install donewitness==0.2.0 && python -m playwright install --only-shell chromium
+donewitness verify --plan examples/expenses.plan.json \
+  --base-url http://127.0.0.1:8765 --run-dir .donewitness/fake-save \
+  --app-command python examples/expenses_app.py --fault fake-save
+```
+
+**预期结果为 `FAIL`（退出码 1）。** 页面显示“Saved”，但重新加载后记录消失了。
+打开 `.donewitness/fake-save/receipt.txt` 即可查看哪项检查失败。
 运行时不需要大模型、账号或云服务。
+
+### 获取示例
+
+如果还没有本地仓库，先下载与安装版本匹配的示例，再从仓库根目录运行上面的命令。
+
+```console
+git clone --depth 1 --branch v0.2.0 https://github.com/Drippinblood333/DoneWitness.git
+cd DoneWitness
+```
+
+### 查看回执
+
+```bash
+grep -E "AC-|assert_count" .donewitness/fake-save/receipt.txt
+donewitness inspect --run-dir .donewitness/fake-save
+```
+
+`AC-PERSISTENCE` 在第 7 步失败，重新加载页面后的记录数与预期不符。
+`Integrity: OK` 表示证据完整性检查通过，应用的验收结果仍是 `FAIL`。
+
+检查安装版本，离线校验计划格式，再用同一份计划验证正常应用。三项检查都应通过。
+
+```bash
+donewitness --version
+donewitness validate --plan examples/expenses.plan.json
+donewitness verify --plan examples/expenses.plan.json \
+  --base-url http://127.0.0.1:8765 --run-dir .donewitness/expenses \
+  --app-command python examples/expenses_app.py
+donewitness inspect --run-dir .donewitness/expenses
+```
+
+要试验金额计算错误，可改用 `--fault wrong-total`。每次执行需使用新的运行目录。
+`--app-command` 必须是最后一个 DoneWitness 参数，之后的内容全部属于应用启动命令。
+Linux 可能需要额外安装 Chromium 系统依赖，参见 [CLI 指南](CLI_REFERENCE.md)。
 
 ## 页面说“保存成功”，真的保存了吗？
 
@@ -20,41 +68,6 @@ DoneWitness 是面向本地 Web 应用的独立验收 CLI。它执行你预先�
 
 这是实际浏览器执行的受控故障演示。示例使用 localStorage，证明的是这些检查能发现
 相应故障，不代表验证了生产数据库，也不代表能够发现所有问题。
-
-## 开始使用
-
-准备 Python 3.12–3.14，建议在虚拟环境中安装：
-
-```console
-python -m pip install donewitness==0.2.0
-python -m playwright install chromium
-donewitness --version
-```
-
-下载与版本匹配的示例，然后校验计划格式：
-
-```console
-git clone --depth 1 --branch v0.2.0 https://github.com/Drippinblood333/DoneWitness.git
-cd DoneWitness
-donewitness validate --plan examples/expenses.plan.json
-```
-
-运行正常应用并检查证据完整性：
-
-```console
-donewitness verify --plan examples/expenses.plan.json --base-url http://127.0.0.1:8765 --run-dir .donewitness/expenses --app-command python examples/expenses_app.py
-donewitness inspect --run-dir .donewitness/expenses
-```
-
-用同一份计划检测“假保存”：
-
-```console
-donewitness verify --plan examples/expenses.plan.json --base-url http://127.0.0.1:8765 --run-dir .donewitness/fake-save --app-command python examples/expenses_app.py --fault fake-save
-```
-
-持久化检查应返回 **FAIL**，命令退出码为 1。每次执行需使用新的运行目录。
-`--app-command` 必须是最后一个 DoneWitness 参数，之后的内容全部属于应用启动命令。
-Linux 可能需要额外安装 Chromium 系统依赖，参见 [CLI 指南](CLI_REFERENCE.md)。
 
 ## v0.2.0 的改进
 

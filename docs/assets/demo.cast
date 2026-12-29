@@ -1,0 +1,11 @@
+{"version": 2, "width": 98, "height": 17, "timestamp": 1798548672, "env": {"TERM": "xterm-256color"}}
+[0.014944, "o", "\r\n  \u001b[1;36m# The page says \"Saved\". Is the expense still there after a reload?\u001b[0m\r\n\r\n  \u001b[1;36m$\u001b[0m donewitness verify --plan examples/expenses.plan.json \\\r\n      --base-url http://127.0.0.1:8765 --run-dir .donewitness/fake-save \\\r\n      --app-command python examples/expenses_app.py --fault fake-save | grep \"^Verdict:\"\r\n"]
+[6.028451, "o", "  \u001b[1;31mVerdict: FAIL\u001b[0m\r\n"]
+[7.462431, "o", "\r\n  \u001b[1;36m$\u001b[0m grep -E \"AC-|assert_count\" .donewitness/fake-save/receipt.txt\r\n"]
+[8.471431, "o", "  \u001b[1;32mPASS    AC-VALIDATION\u001b[0m  Empty input is rejected without adding an expense\r\n"]
+[8.873768, "o", "  \u001b[1;32mPASS    AC-TOTAL\u001b[0m  Two expenses total 20.00 and the form is cleared\r\n"]
+[9.276387, "o", "  \u001b[1;31mFAIL    AC-PERSISTENCE\u001b[0m  A saved expense survives page navigation in the same browser context\r\n"]
+[9.679095, "o", "  \u001b[33m        Reason: assert_count failed at step 7 for selector '#expenses li'\u001b[0m\r\n"]
+[11.083727, "o", "\r\n"]
+[11.083921, "o", "  \u001b[1;36m$\u001b[0m donewitness inspect --run-dir .donewitness/fake-save | grep \"^Integrity:\"\r\n"]
+[12.691833, "o", "  \u001b[1;32mIntegrity: OK\u001b[0m\r\n"]

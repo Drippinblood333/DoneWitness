@@ -7,13 +7,67 @@
 
 [Quickstart](#try-it) · [Release notes](https://github.com/Drippinblood333/DoneWitness/releases/tag/v0.2.0) · [中文](https://github.com/Drippinblood333/DoneWitness/blob/main/docs/README.zh-CN.md)
 
-**Check what an AI-built web app actually does.** DoneWitness runs a reviewed
-acceptance plan against a local application and writes an evidence-backed
-`PASS`, `FAIL`, or `UNKNOWN` receipt. No LLM, account, or hosted service is required.
+The DoneWitness CLI checks an AI-built web app locally in Chromium and writes a
+**PASS**, **FAIL**, or **UNKNOWN** receipt with evidence for each acceptance check.
 
-### The page says “Saved”. Did it save?
+![DoneWitness checks an expense app that says “Saved”. Validation and totals pass, but the expense disappears after navigation and persistence fails.](docs/assets/demo.gif)
 
-The included expense demo runs **one acceptance plan against three implementations**:
+## Try it
+
+Use Bash and a Python 3.12–3.14 virtual environment in the [v0.2.0 checkout](#get-the-examples).
+
+```bash
+python -m pip install donewitness==0.2.0 && python -m playwright install --only-shell chromium
+donewitness verify --plan examples/expenses.plan.json \
+  --base-url http://127.0.0.1:8765 --run-dir .donewitness/fake-save \
+  --app-command python examples/expenses_app.py --fault fake-save
+```
+
+**Expect `FAIL` (exit 1).** The app says “Saved”, but the expense disappears on reload.
+Open `.donewitness/fake-save/receipt.txt` to see which check failed.
+No LLM, account, or hosted service is required.
+
+### Get the examples
+
+If you don't have the repository yet, clone the examples that match the package,
+then run the commands above from the repository root.
+
+```console
+git clone --depth 1 --branch v0.2.0 https://github.com/Drippinblood333/DoneWitness.git
+cd DoneWitness
+```
+
+### Read the receipt
+
+```bash
+grep -E "AC-|assert_count" .donewitness/fake-save/receipt.txt
+donewitness inspect --run-dir .donewitness/fake-save
+```
+
+`AC-PERSISTENCE` fails at step 7 when Chromium counts the expenses after navigation.
+`Integrity: OK` means the evidence checks out even though the app failed.
+
+Check the installed version, validate the plan offline, then run the working app
+with the same plan. All three criteria should pass.
+
+```bash
+donewitness --version
+donewitness validate --plan examples/expenses.plan.json
+donewitness verify --plan examples/expenses.plan.json \
+  --base-url http://127.0.0.1:8765 --run-dir .donewitness/expenses \
+  --app-command python examples/expenses_app.py
+donewitness inspect --run-dir .donewitness/expenses
+```
+
+Add `--fault wrong-total` to try the calculation defect. Choose a new run directory
+each time. `--app-command` must be the final DoneWitness option because everything
+after it belongs to your application command. `python -m donewitness` is equivalent
+to the console command. On Linux, Chromium may need system dependencies. See the
+[setup guide](https://github.com/Drippinblood333/DoneWitness/blob/main/docs/CLI_REFERENCE.md).
+
+## The page says “Saved”. Did it save?
+
+The expense demo runs **one acceptance plan against three implementations**.
 
 | Implementation | Input validation | Total & form state | Saved after navigation |
 | --- | --- | --- | --- |
@@ -21,51 +75,12 @@ The included expense demo runs **one acceptance plan against three implementatio
 | Wrong total | PASS | **FAIL** | PASS |
 | Fake save | PASS | PASS | **FAIL** |
 
-These are real Chromium runs against controlled faults. The example uses localStorage;
-it demonstrates these covered defects, not backend durability or universal bug detection.
+These are real Chromium runs against controlled faults. The example uses localStorage.
+It doesn't test backend durability or show that DoneWitness can catch every bug.
 
-**v0.2.0** adds text, value, count, and hidden-state assertions; offline plan validation;
+**v0.2.0** adds text, value, count, and hidden-state assertions, offline plan validation,
 and lighter CLI startup. Measured help/version startup dropped **69–72%** on one Windows
 machine. No new runtime dependencies. [Measurements and limits](https://github.com/Drippinblood333/DoneWitness/blob/main/docs/releases/v0.2.0-evidence.md).
-
-## Try it
-
-Use Python 3.12–3.14 in a virtual environment:
-
-```console
-python -m pip install donewitness==0.2.0
-python -m playwright install chromium
-donewitness --version
-```
-
-Get the matching examples (the Python package is already installed):
-
-```console
-git clone --depth 1 --branch v0.2.0 https://github.com/Drippinblood333/DoneWitness.git
-cd DoneWitness
-donewitness validate --plan examples/expenses.plan.json
-```
-
-Run the working app and inspect its evidence:
-
-```console
-donewitness verify --plan examples/expenses.plan.json --base-url http://127.0.0.1:8765 --run-dir .donewitness/expenses --app-command python examples/expenses_app.py
-donewitness inspect --run-dir .donewitness/expenses
-```
-
-Run the **same plan** against a deliberately broken save implementation:
-
-```console
-donewitness verify --plan examples/expenses.plan.json --base-url http://127.0.0.1:8765 --run-dir .donewitness/fake-save --app-command python examples/expenses_app.py --fault fake-save
-```
-
-The persistence criterion returns `FAIL` (exit 1), even though the page says “Saved”.
-Use `--fault wrong-total` with another run directory to try the calculation defect.
-
-Choose a new run directory each time. `--app-command` must be the final DoneWitness
-option: everything after it belongs to your application command. `python -m donewitness`
-is equivalent to the console command. On Linux, Chromium may need system dependencies;
-see the [setup guide](https://github.com/Drippinblood333/DoneWitness/blob/main/docs/CLI_REFERENCE.md).
 
 ## Use it on your application
 
