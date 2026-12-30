@@ -19,6 +19,7 @@ application failures.
 | Plan drift warning | post-snapshot warning | yes | frozen verdict unchanged | 0, 1, or 3 | compare frozen digest with current plan |
 | Docker preflight failure | invalid/unsupported configuration | no | none | 2 | fix daemon, image, URL, source, or limits |
 | Docker runtime failure | operational | yes when finalizable | `UNKNOWN` | 3 | inspect Docker diagnostics and managed resources |
+| Docker startup interrupted | incomplete execution | yes when finalizable | `UNKNOWN` | 3 | check receipt limitations for unconfirmed cleanup and inspect the run's container and network |
 | Revision resolution failure | invalid local revision input | no | none | 2 | use an existing local commit selector |
 | Gitlink/submodule rejection | unsupported source input | no | none | 2 | remove gitlinks or verify a supported tree |
 | Disposable worktree source dirty | source-integrity uncertainty | yes | `UNKNOWN`, or `FAIL` remains dominant | 3 or 1 | review source mutation evidence |

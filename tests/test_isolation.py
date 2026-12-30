@@ -8,8 +8,10 @@ import socket
 import subprocess
 import threading
 from collections.abc import Sequence
+from io import BytesIO
 from pathlib import Path
 from typing import cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -24,6 +26,7 @@ from donewitness.isolation import (
     DockerIsolationConfigurationError,
     DockerIsolationPreflight,
     DockerManagedApplication,
+    DockerStartupCleanupInterrupt,
     _docker_run_argv,
     _LoopbackTCPRelay,
     preflight_docker_isolation,
@@ -421,6 +424,288 @@ def test_start_failure_after_network_creation_cleans_only_exact_managed_names(
     )
     assert re.fullmatch(r"donewitness-[0-9a-f]{32}-app", removed_container)
     assert re.fullmatch(r"donewitness-[0-9a-f]{32}-net", removed_network)
+
+
+def startup_preflight(tmp_path: Path) -> DockerIsolationPreflight:
+    return DockerIsolationPreflight(
+        docker_executable="docker",
+        docker_server_version="28.3.1",
+        image_reference="python:3.12-slim",
+        image_id=IMAGE_ID,
+        source_root=tmp_path,
+        port=8765,
+    )
+
+
+def absent_resource(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
+    if argv[1] == "container":
+        message = f"Error: No such container: {argv[-1]}"
+    else:
+        message = f"Error response from daemon: network {argv[-1]} not found"
+    return result(argv, returncode=1, stderr=message)
+
+
+@pytest.mark.parametrize("error_type", [KeyboardInterrupt, RuntimeError])
+@pytest.mark.parametrize(
+    "stage",
+    [
+        "network create",
+        "_docker_run_argv",
+        "subprocess.Popen",
+        "BoundedOutputDrain",
+        "threading.Thread",
+        "threading.Thread.start",
+        "DockerManagedApplication.__init__",
+    ],
+)
+def test_start_failure_cleans_exact_resources_and_reraises(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    stage: str,
+    error_type: type[BaseException],
+) -> None:
+    preflight = startup_preflight(tmp_path)
+    failure = error_type()
+    calls: list[tuple[str, ...]] = []
+    client = Mock(stdout=BytesIO())
+    close = Mock(wraps=client.stdout.close)
+    monkeypatch.setattr(client.stdout, "close", close)
+    client.poll.side_effect = [None, 143]
+
+    def fake_cli(argv: Sequence[str], **_: object) -> subprocess.CompletedProcess[str]:
+        command = tuple(argv)
+        calls.append(command)
+        if command[1:3] == ("network", "create") and stage == "network create":
+            # Docker may have created the network before the CLI returned.
+            raise failure
+        if command[2] == "inspect":
+            return absent_resource(command)
+        return result(command)
+
+    monkeypatch.setattr("donewitness.isolation._run_cli", fake_cli)
+    monkeypatch.setattr("donewitness.isolation.subprocess.Popen", Mock(return_value=client))
+    if stage != "network create":
+        monkeypatch.setattr(f"donewitness.isolation.{stage}", Mock(side_effect=failure))
+
+    with pytest.raises(error_type) as caught:
+        DockerManagedApplication.start(preflight, ("python", "app.py"), max_log_bytes=4096)
+
+    assert caught.value is failure
+    network = calls[0][-1]
+    container = network.removesuffix("-net") + "-app"
+    assert calls[1:] == [
+        ("docker", "container", "stop", "--time", "1", container),
+        ("docker", "container", "rm", "--force", container),
+        ("docker", "container", "inspect", "--format", "{{.State.Running}}", container),
+        ("docker", "network", "rm", network),
+        ("docker", "network", "inspect", network),
+    ]
+    if stage not in {"network create", "_docker_run_argv", "subprocess.Popen"}:
+        client.terminate.assert_called_once_with()
+        client.wait.assert_called_once_with(timeout=1)
+        close.assert_called_once_with()
+        assert client.stdout.closed
+
+
+@pytest.mark.parametrize("interrupt", [True, False])
+def test_start_reports_unconfirmed_cleanup_without_losing_original_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, interrupt: bool,
+) -> None:
+    # Successful removal commands alone cannot prove absence.
+    monkeypatch.setattr("donewitness.isolation._run_cli", lambda argv, **kwargs: result(argv))
+    failure = KeyboardInterrupt() if interrupt else OSError("client launch failed")
+    monkeypatch.setattr("donewitness.isolation.subprocess.Popen", Mock(side_effect=failure))
+
+    expected = DockerStartupCleanupInterrupt if interrupt else ApplicationStartError
+    with pytest.raises(expected) as caught:
+        DockerManagedApplication.start(startup_preflight(tmp_path), ("app",), max_log_bytes=4096)
+
+    if interrupt:
+        assert isinstance(caught.value, KeyboardInterrupt)
+        assert caught.value.__cause__ is failure
+        assert str(caught.value) == (
+            "Partial Docker resource cleanup could not be confirmed after interrupt."
+        )
+    else:
+        assert isinstance(caught.value.__cause__, ApplicationStartError)
+        assert caught.value.__cause__.__cause__ is failure
+        assert str(caught.value) == (
+            "Docker CLI could not start the managed container; "
+            "partial Docker resource cleanup could not be confirmed"
+        )
+
+
+def test_start_missing_pipe_still_removes_resources_after_client_wait_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Mock(stdout=None)
+    client.poll.return_value = None
+    client.wait.side_effect = OSError()
+    cli = Mock(side_effect=lambda argv, **kwargs: result(argv))
+    monkeypatch.setattr("donewitness.isolation._run_cli", cli)
+    monkeypatch.setattr("donewitness.isolation.subprocess.Popen", Mock(return_value=client))
+
+    with pytest.raises(ApplicationStartError) as caught:
+        DockerManagedApplication.start(startup_preflight(tmp_path), ("app",), max_log_bytes=4096)
+
+    client.kill.assert_called_once_with()
+    assert client.wait.call_count == 2
+    assert cli.call_args.args[0][1:3] == ("network", "inspect")
+    assert str(caught.value) == (
+        "Docker application output pipe could not be created; "
+        "partial Docker resource cleanup could not be confirmed"
+    )
+
+
+def test_failed_client_poll_does_not_skip_resource_or_pipe_cleanup_after_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Mock(stdout=BytesIO())
+    client.poll.side_effect = OSError()
+    interrupt = KeyboardInterrupt()
+
+    def fake_cli(argv: Sequence[str], **_: object) -> subprocess.CompletedProcess[str]:
+        if argv[2] == "inspect":
+            return absent_resource(argv)
+        return result(argv)
+
+    cli = Mock(side_effect=fake_cli)
+    monkeypatch.setattr("donewitness.isolation._run_cli", cli)
+    monkeypatch.setattr("donewitness.isolation.subprocess.Popen", Mock(return_value=client))
+    monkeypatch.setattr("donewitness.isolation.BoundedOutputDrain", Mock(side_effect=interrupt))
+
+    with pytest.raises(DockerStartupCleanupInterrupt) as caught:
+        DockerManagedApplication.start(startup_preflight(tmp_path), ("app",), max_log_bytes=4096)
+
+    assert caught.value.__cause__ is interrupt
+    client.terminate.assert_called_once_with()
+    assert cli.call_args.args[0][1:3] == ("network", "inspect")
+    assert client.stdout.closed
+
+
+@pytest.mark.parametrize(
+    ("resource", "diagnostic"),
+    [
+        ("container", "dial unix /var/run/docker.sock: connect: no such file or directory"),
+        ("network", "Docker context not found"),
+        ("network", "Error: No such network: other-network"),
+    ],
+)
+def test_inspection_failure_cannot_confirm_absence_after_interrupt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resource: str, diagnostic: str,
+) -> None:
+    def fake_cli(argv: Sequence[str], **_: object) -> subprocess.CompletedProcess[str]:
+        if argv[2] == "create":
+            raise KeyboardInterrupt
+        if argv[2] == "inspect":
+            if argv[1] == resource:
+                return result(argv, returncode=1, stderr=diagnostic)
+            return absent_resource(argv)
+        return result(argv)
+
+    monkeypatch.setattr("donewitness.isolation._run_cli", fake_cli)
+    with pytest.raises(KeyboardInterrupt) as caught:
+        DockerManagedApplication.start(startup_preflight(tmp_path), ("app",), max_log_bytes=4096)
+    assert isinstance(caught.value, DockerStartupCleanupInterrupt)
+
+
+def test_late_client_exit_cannot_confirm_earlier_resource_inspection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Mock(stdout=None)
+    client.poll.return_value = None
+    client.wait.side_effect = subprocess.TimeoutExpired("docker", 1)
+
+    def fake_cli(argv: Sequence[str], **_: object) -> subprocess.CompletedProcess[str]:
+        if argv[2] == "inspect":
+            # The client was still able to create a container at inspection time.
+            client.poll.return_value = 143
+            return absent_resource(argv)
+        return result(argv)
+
+    monkeypatch.setattr("donewitness.isolation._run_cli", fake_cli)
+    monkeypatch.setattr("donewitness.isolation.subprocess.Popen", Mock(return_value=client))
+    with pytest.raises(ApplicationStartError, match="cleanup could not be confirmed"):
+        DockerManagedApplication.start(startup_preflight(tmp_path), ("app",), max_log_bytes=4096)
+    client.kill.assert_called_once_with()
+
+
+def test_failed_pipe_close_preserves_startup_cause_without_exposing_raw_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Mock(stdout=Mock(closed=False))
+    client.stdout.close.side_effect = OSError()
+    failure = ValueError("private diagnostic")
+    monkeypatch.setattr("donewitness.isolation._run_cli", lambda argv: result(argv))
+    monkeypatch.setattr("donewitness.isolation.subprocess.Popen", Mock(return_value=client))
+    monkeypatch.setattr("donewitness.isolation.BoundedOutputDrain", Mock(side_effect=failure))
+    monkeypatch.setattr("donewitness.isolation._cleanup_partial_start", lambda **kwargs: True)
+
+    with pytest.raises(ApplicationStartError) as caught:
+        DockerManagedApplication.start(startup_preflight(tmp_path), ("app",), max_log_bytes=4096)
+
+    client.stdout.close.assert_called_once_with()
+    assert caught.value.__cause__ is failure
+    assert str(caught.value) == (
+        "Docker application startup failed; partial Docker resource cleanup could not be confirmed"
+    )
+
+
+def test_interrupt_during_thread_start_joins_started_reader_without_closing_its_pipe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Mock(stdout=BytesIO())
+    reader = Mock(ident=1)
+    reader.start.side_effect = KeyboardInterrupt()
+    reader.is_alive.return_value = True
+    monkeypatch.setattr("donewitness.isolation._run_cli", lambda argv: result(argv))
+    monkeypatch.setattr("donewitness.isolation.subprocess.Popen", Mock(return_value=client))
+    monkeypatch.setattr("donewitness.isolation.threading.Thread", Mock(return_value=reader))
+    monkeypatch.setattr("donewitness.isolation._cleanup_partial_start", lambda **kwargs: True)
+
+    with pytest.raises(DockerStartupCleanupInterrupt) as caught:
+        DockerManagedApplication.start(startup_preflight(tmp_path), ("app",), max_log_bytes=4096)
+
+    assert caught.value.__cause__ is reader.start.side_effect
+    reader.join.assert_called_once_with(timeout=1)
+    assert not client.stdout.closed
+
+
+def test_reader_exit_without_pipe_closure_leaves_cleanup_unconfirmed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Mock(stdout=BytesIO())
+    monkeypatch.setattr("donewitness.isolation._run_cli", lambda argv: result(argv))
+    monkeypatch.setattr("donewitness.isolation.subprocess.Popen", Mock(return_value=client))
+    monkeypatch.setattr(BoundedOutputDrain, "drain", lambda self, pipe: None)
+    monkeypatch.setattr(DockerManagedApplication, "__init__", Mock(side_effect=KeyboardInterrupt))
+    monkeypatch.setattr("donewitness.isolation._cleanup_partial_start", lambda **kwargs: True)
+
+    with pytest.raises(KeyboardInterrupt) as caught:
+        DockerManagedApplication.start(startup_preflight(tmp_path), ("app",), max_log_bytes=4096)
+    assert isinstance(caught.value, DockerStartupCleanupInterrupt)
+    assert client.stdout.closed
+
+
+@pytest.mark.parametrize("cleanup_error", [OSError(), KeyboardInterrupt()])
+def test_resource_cleanup_exception_still_closes_unclaimed_pipe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cleanup_error: BaseException,
+) -> None:
+    client = Mock(stdout=BytesIO())
+    failure = KeyboardInterrupt()
+    monkeypatch.setattr("donewitness.isolation._run_cli", lambda argv: result(argv))
+    monkeypatch.setattr("donewitness.isolation.subprocess.Popen", Mock(return_value=client))
+    monkeypatch.setattr("donewitness.isolation.BoundedOutputDrain", Mock(side_effect=failure))
+    monkeypatch.setattr(
+        "donewitness.isolation._cleanup_partial_start", Mock(side_effect=cleanup_error)
+    )
+
+    with pytest.raises(DockerStartupCleanupInterrupt) as caught:
+        DockerManagedApplication.start(startup_preflight(tmp_path), ("app",), max_log_bytes=4096)
+    assert client.stdout.closed
+    assert caught.value.__cause__ is (
+        cleanup_error if isinstance(cleanup_error, KeyboardInterrupt) else failure
+    )
 
 
 def test_stop_finalizes_client_before_cleaning_late_created_resources(

@@ -210,6 +210,13 @@ downgrade to direct execution. Failures after a valid preflight, including early
 readiness timeout, Docker runtime loss, or unconfirmed cleanup, produce reviewable incomplete
 output and exit `3` unless a real browser assertion `FAIL` was already established.
 
+If startup fails or you interrupt it after Docker preflight, DoneWitness attempts to
+remove only the container and network named for that run, even if Docker never returned
+a creation result. It inspects both names to confirm removal. If you interrupt startup,
+a finalized receipt records `UNKNOWN` and lists any cleanup uncertainty under limitations.
+For other startup errors reported in a receipt, check each criterion's reason for the
+cleanup warning.
+
 Inspect the completed bundle without rerunning the application or Chromium:
 
 ```console

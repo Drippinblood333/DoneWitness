@@ -47,6 +47,13 @@ class DockerIsolationConfigurationError(ValueError):
     """The requested Docker isolation route is invalid or unsupported."""
 
 
+class DockerStartupCleanupInterrupt(KeyboardInterrupt):
+    """Docker startup was interrupted and partial cleanup could not be confirmed."""
+
+    def __init__(self) -> None:
+        super().__init__("Partial Docker resource cleanup could not be confirmed after interrupt.")
+
+
 @dataclass(frozen=True, slots=True)
 class DockerIsolationPreflight:
     """Validated immutable inputs used to start the Docker baseline."""
@@ -352,110 +359,98 @@ class DockerManagedApplication:
         suffix = uuid.uuid4().hex
         container_name = f"donewitness-{suffix}-app"
         network_name = f"donewitness-{suffix}-net"
+        process: subprocess.Popen[bytes] | None = None
+        reader: threading.Thread | None = None
         try:
-            network_result = _run_cli(
-                (
-                    preflight.docker_executable,
-                    "network",
-                    "create",
-                    "--internal",
-                    "--label",
-                    "donewitness.managed=true",
-                    network_name,
+            try:
+                network_result = _run_cli(
+                    (
+                        preflight.docker_executable,
+                        "network",
+                        "create",
+                        "--internal",
+                        "--label",
+                        "donewitness.managed=true",
+                        network_name,
+                    )
                 )
-            )
-        except DockerIsolationConfigurationError as error:
-            cleanup_confirmed = _cleanup_partial_start(
-                docker=preflight.docker_executable,
-                container_name=container_name,
-                network_name=network_name,
-                process=None,
-            )
-            message = (
-                "Docker internal network creation did not complete after successful preflight"
-            )
-            if not cleanup_confirmed:
-                message += "; partial Docker resource cleanup could not be confirmed"
-            raise ApplicationStartError(
-                message
-            ) from error
-        if network_result.returncode != 0:
-            cleanup_confirmed = _cleanup_partial_start(
-                docker=preflight.docker_executable,
-                container_name=container_name,
-                network_name=network_name,
-                process=None,
-            )
-            message = "Docker internal network could not be created after successful preflight"
-            if not cleanup_confirmed:
-                message += "; partial Docker resource cleanup could not be confirmed"
-            raise ApplicationStartError(message)
-
-        argv = _docker_run_argv(
-            preflight=preflight,
-            app_command=app_command,
-            container_name=container_name,
-            network_name=network_name,
-        )
-        try:
-            process = subprocess.Popen(
-                argv,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                shell=False,
-            )
-        except OSError as error:
-            cleanup_confirmed = _cleanup_partial_start(
-                docker=preflight.docker_executable,
-                container_name=container_name,
-                network_name=network_name,
-                process=None,
-            )
-            message = "Docker CLI could not start the managed container"
-            if not cleanup_confirmed:
-                message += "; partial Docker resource cleanup could not be confirmed"
-            raise ApplicationStartError(message) from error
-        except KeyboardInterrupt as error:
-            cleanup_confirmed = _cleanup_partial_start(
-                docker=preflight.docker_executable,
-                container_name=container_name,
-                network_name=network_name,
-                process=None,
-            )
-            if not cleanup_confirmed:
+            except DockerIsolationConfigurationError as error:
                 raise ApplicationStartError(
-                    "partial Docker resource cleanup could not be confirmed after interrupt"
+                    "Docker internal network creation did not complete after successful preflight"
                 ) from error
-            raise
+            if network_result.returncode != 0:
+                raise ApplicationStartError(
+                    "Docker internal network could not be created after successful preflight"
+                )
 
-        if process.stdout is None:
-            cleanup_confirmed = _cleanup_partial_start(
-                docker=preflight.docker_executable,
+            argv = _docker_run_argv(
+                preflight=preflight,
+                app_command=app_command,
+                container_name=container_name,
+                network_name=network_name,
+            )
+            try:
+                process = subprocess.Popen(
+                    argv,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    shell=False,
+                )
+            except OSError as error:
+                raise ApplicationStartError(
+                    "Docker CLI could not start the managed container"
+                ) from error
+
+            if process.stdout is None:
+                raise ApplicationStartError("Docker application output pipe could not be created")
+            drain = BoundedOutputDrain(max_bytes=max_log_bytes)
+            reader = threading.Thread(
+                target=drain.drain,
+                args=(process.stdout,),
+                name="donewitness-docker-output",
+                daemon=True,
+            )
+            reader.start()
+            return cls(
+                preflight=preflight,
                 container_name=container_name,
                 network_name=network_name,
                 process=process,
+                drain=drain,
+                reader=reader,
             )
-            message = "Docker application output pipe could not be created"
-            if not cleanup_confirmed:
-                message += "; partial Docker resource cleanup could not be confirmed"
-            raise ApplicationStartError(message)
-        drain = BoundedOutputDrain(max_bytes=max_log_bytes)
-        reader = threading.Thread(
-            target=drain.drain,
-            args=(process.stdout,),
-            name="donewitness-docker-output",
-            daemon=True,
-        )
-        reader.start()
-        return cls(
-            preflight=preflight,
-            container_name=container_name,
-            network_name=network_name,
-            process=process,
-            drain=drain,
-            reader=reader,
-        )
+        except BaseException as error:
+            # Docker can create a resource before the CLI returns its result.
+            try:
+                try:
+                    cleanup_confirmed = _cleanup_partial_start(
+                        docker=preflight.docker_executable,
+                        container_name=container_name,
+                        network_name=network_name,
+                        process=process,
+                    )
+                finally:
+                    output_closed = _finish_startup_output(process, reader)
+            except KeyboardInterrupt as interrupt:
+                raise DockerStartupCleanupInterrupt() from interrupt
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                cleanup_confirmed = False
+            if cleanup_confirmed and output_closed:
+                raise
+            if isinstance(error, KeyboardInterrupt):
+                raise DockerStartupCleanupInterrupt() from error
+            warning = "partial Docker resource cleanup could not be confirmed"
+            if not isinstance(error, Exception):
+                error.add_note(warning)
+                raise
+            # Only known startup diagnostics are safe to persist in a receipt.
+            message = (
+                str(error)
+                if isinstance(error, ApplicationStartError)
+                else "Docker application startup failed"
+            )
+            raise ApplicationStartError(f"{message}; {warning}") from error
 
     def poll(self) -> int | None:
         return self._process.poll()
@@ -846,6 +841,34 @@ def _run_cleanup_cli(
         return None
 
 
+def _client_stopped(process: subprocess.Popen[bytes]) -> bool:
+    try:
+        return process.poll() is not None
+    except OSError:
+        return False
+
+
+def _finish_startup_output(
+    process: subprocess.Popen[bytes] | None,
+    reader: threading.Thread | None,
+) -> bool:
+    if process is None or process.stdout is None:
+        return True
+    pipe = process.stdout
+    # Thread.start() can be interrupted after the drain took ownership of the pipe.
+    # Never close a live reader's pipe from here, as close can block on its read.
+    if reader is not None and reader.ident is not None:
+        reader.join(timeout=1)
+        if reader.is_alive():
+            return False
+        if not pipe.closed:
+            pipe.close()
+            return False
+    elif not pipe.closed:
+        pipe.close()
+    return pipe.closed
+
+
 def _cleanup_partial_start(
     *,
     docker: str,
@@ -853,28 +876,29 @@ def _cleanup_partial_start(
     network_name: str,
     process: subprocess.Popen[bytes] | None,
 ) -> bool:
-    if process is not None and process.poll() is None:
+    if process is not None and not _client_stopped(process):
         try:
             process.terminate()
         except OSError:
             pass
         try:
             process.wait(timeout=1)
-        except subprocess.TimeoutExpired:
+        except (OSError, subprocess.TimeoutExpired):
             try:
                 process.kill()
             except OSError:
                 pass
             try:
                 process.wait(timeout=1)
-            except subprocess.TimeoutExpired:
+            except (OSError, subprocess.TimeoutExpired):
                 pass
+    # A client that exits during inspection may have created a container too late.
+    client_stopped = process is None or _client_stopped(process)
     _run_cleanup_cli((docker, "container", "stop", "--time", "1", container_name))
     _run_cleanup_cli((docker, "container", "rm", "--force", container_name))
     container_absent = _inspect_container_state(docker, container_name) == "absent"
     _run_cleanup_cli((docker, "network", "rm", network_name))
     network_absent = _inspect_network_state(docker, network_name) == "absent"
-    client_stopped = process is None or process.poll() is not None
     return container_absent and network_absent and client_stopped
 
 
@@ -888,7 +912,9 @@ def _inspect_container_state(docker: str, name: str) -> str | None:
         return None
     if result.returncode == 0:
         return "running" if result.stdout.strip().lower() == "true" else "stopped"
-    if "no such" in result.stderr.lower():
+    if result.stderr.strip().lower().endswith(
+        (f"no such container: {name}", f"no such object: {name}")
+    ):
         return "absent"
     return None
 
@@ -903,6 +929,8 @@ def _inspect_network_state(docker: str, name: str) -> str | None:
         return None
     if result.returncode == 0:
         return "present"
-    if "no such" in result.stderr.lower() or "not found" in result.stderr.lower():
+    if result.stderr.strip().lower().endswith(
+        (f"no such network: {name}", f"no such object: {name}", f"network {name} not found")
+    ):
         return "absent"
     return None
