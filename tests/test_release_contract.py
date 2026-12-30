@@ -38,7 +38,11 @@ def test_declared_python_support_matches_release_matrix() -> None:
     assert project["license-files"] == ["LICENSE"]
     assert project["authors"] == [{"name": "DoneWitness contributors"}]
     assert project["dependencies"] == ["playwright>=1.61,<2", "pydantic>=2,<3"]
-    assert project["scripts"] == {"donewitness": "donewitness.cli:main"}
+    assert project["optional-dependencies"]["mcp"] == ["mcp>=1.2,<3"]
+    assert project["scripts"] == {
+        "donewitness": "donewitness.cli:main",
+        "donewitness-mcp": "donewitness.mcp_server:main",
+    }
     assert pyproject["tool"]["setuptools"]["dynamic"]["version"] == {
         "attr": "donewitness.__version__"
     }
@@ -80,7 +84,8 @@ def test_public_identity_is_single_and_old_packages_are_absent() -> None:
     assert build_parser().prog == "donewitness"
     assert pyproject["project"]["name"] == "donewitness"
     assert pyproject["project"]["scripts"] == {
-        "donewitness": "donewitness.cli:main"
+        "donewitness": "donewitness.cli:main",
+        "donewitness-mcp": "donewitness.mcp_server:main",
     }
     assert (REPOSITORY_ROOT / "src" / "donewitness" / "__main__.py").is_file()
     assert not (REPOSITORY_ROOT / "src" / "agentverify").exists()

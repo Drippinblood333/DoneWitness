@@ -111,6 +111,14 @@ omit expected values and page contents. Screenshots and traces remain opt-in lib
 captures. Hashes detect inconsistent changes. Someone who can rewrite the whole bundle
 can also recompute its hashes.
 
+## Ecosystem
+
+From this checkout, install the optional stdio server with `python -m pip install ".[mcp]"`.
+See [Claude Code and Codex configuration](docs/ECOSYSTEM.md#local-mcp-server) and the
+[minimal GitHub Action workflow](docs/ECOSYSTEM.md#composite-github-action).
+Run only reviewed plans and apps. Use `contents: read` for checkout and add
+`pull-requests: write` only for optional comments. Evidence upload is opt-in.
+
 ## Boundaries and details
 
 Direct mode executes the application with your user permissions. Optional Docker

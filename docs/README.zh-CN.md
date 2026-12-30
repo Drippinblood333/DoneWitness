@@ -100,6 +100,15 @@ PASS 只覆盖你写下的检查，遗漏需求不会自动补全。默认直接
 可选 Docker 模式也不构成恶意代码安全保证。截图和 trace 属于可选库级捕获，默认不会开启。
 证据摘要用于发现不一致，不是防伪签名。
 
+## 生态入口
+
+在包含这两个入口的源码目录运行 `python -m pip install ".[mcp]"`，即可安装可选的 stdio 服务。
+参见 [Claude Code 和 Codex 配置](ECOSYSTEM.md#local-mcp-server)及
+[GitHub Action 最小工作流](ECOSYSTEM.md#composite-github-action)。
+只执行审阅过的计划和应用。工作区路径限制无法隔离应用进程。
+检出代码需要 `contents: read`，仅在启用 PR 评论时增加 `pull-requests: write`。
+fork 的只读令牌可能导致评论失败，验收结论仍会保留。证据上传默认关闭。
+
 [计划格式](PLANS.md) · [完整 CLI](CLI_REFERENCE.md) · [安全与隐私](SECURITY_AND_PRIVACY.md) · [贡献指南](../CONTRIBUTING.md)
 
 欢迎通过 [Issues](https://github.com/Drippinblood333/DoneWitness/issues) 分享可复现的问题，

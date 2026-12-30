@@ -44,6 +44,7 @@ Changelog = "https://github.com/Drippinblood333/DoneWitness/blob/main/CHANGELOG.
 Security = "https://github.com/Drippinblood333/DoneWitness/security/policy"
 
 [project.optional-dependencies]
+mcp = ["mcp>=1.2,<3"]
 dev = [
   "build>=1,<2",
   "mypy>=1.15,<2",
@@ -53,6 +54,7 @@ dev = [
 
 [project.scripts]
 donewitness = "donewitness.cli:main"
+donewitness-mcp = "donewitness.mcp_server:main"
 
 [tool.setuptools.dynamic]
 version = {attr = "donewitness.__version__"}

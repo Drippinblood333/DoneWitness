@@ -13,8 +13,8 @@ python scripts/check_distribution.py dist
 Expected backend-produced files are `donewitness-0.2.0-py3-none-any.whl` and
 `donewitness-0.2.0.tar.gz`. The content check requires the `donewitness` name,
 version `0.2.0`, Apache-2.0 license expression/file, project URLs, `donewitness` package
-source, absence of both superseded import packages, distribution metadata, exactly one console
-entry point, the backend-produced license, and buildable sdist source while rejecting checkout,
+source, absence of both superseded import packages, distribution metadata, exactly two console
+entry points, the backend-produced license, and buildable sdist source while rejecting checkout,
 evidence, environment, secret-named, and temporary-worktree debris.
 
 Run isolated artifact verification with:
@@ -27,8 +27,8 @@ python scripts/smoke_distribution.py dist/donewitness-0.2.0.tar.gz
 The helper creates its own temporary virtual environment and out-of-checkout workspace, installs
 the artifact without the dev extra, runs `pip check`, verifies the `donewitness` import
 path/version/metadata, rejects both superseded import packages, confirms the installed entry-point
-metadata exposes only `donewitness = donewitness.cli:main`, and invokes that installed console
-entrypoint for `--version`, `--help`, offline v3 validation,
+metadata exposes only `donewitness = donewitness.cli:main` and
+`donewitness-mcp = donewitness.mcp_server:main`, and invokes the installed `donewitness` command for `--version`, `--help`, offline v3 validation,
 the maintained direct Chromium sample, all three expense variants, and inspection of the newly
 generated receipt v5 bundle.
 It does not use
