@@ -5,14 +5,15 @@ It does not depend on a CI vendor. Install the package, install Playwright Chrom
 `donewitness verify --output-format json ...`, capture stdout and the exit status, and retain the
 referenced run directory only when the CI owner's privacy policy permits it.
 
-The stable exit meanings are:
+`verify` uses the following exit codes. A finalized `FAIL` takes precedence over
+`UNKNOWN` even when `completed` is false.
 
 | Exit | Meaning | Gate result |
 | ---: | --- | --- |
 | 0 | verified `PASS` | pass |
 | 1 | deterministic verification `FAIL` | fail the product gate |
 | 2 | invalid invocation, input, or CI/user configuration | fix the job configuration |
-| 3 | `UNKNOWN`, incomplete execution, integrity uncertainty, or infrastructure failure | fail or quarantine; never treat as pass |
+| 3 | `UNKNOWN` or no trustworthy result | fail or quarantine; never treat as pass |
 
 A finalized `PASS`, `FAIL`, or reviewable `UNKNOWN` writes one compact JSON object plus a trailing
 newline to stdout. Preflight/configuration errors, operational failures that cannot finalize a

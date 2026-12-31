@@ -21,7 +21,10 @@ architecture. M11 release preparation changes packaging and publication metadata
 
 ## System context and trust boundary
 
-The user supplies three things: a worktree to inspect, a command or URL for a locally runnable web application, and a reviewed acceptance plan. The application and its builder-produced tests are **untrusted inputs**. DoneWitness's own verifier code, frozen plan, run metadata, and evidence hashes form the verification side of the boundary.
+`donewitness verify` requires a plan, a loopback base URL, a new or empty run directory, and an
+application startup command. Review the plan and command before execution. The application and its
+builder-produced tests are **untrusted inputs**. DoneWitness's own verifier code, frozen plan,
+run metadata, and evidence hashes form the verification side of the boundary.
 
 Direct application commands run with the current user's permissions. M8 adds one optional Docker
 isolation baseline that reduces host exposure but trusts Docker Engine or Docker Desktop, its Linux
@@ -41,19 +44,24 @@ selection and repository-relative-or-external caller-plan provenance while prese
 
 ### Task
 
-The human-readable unit of requested work. It has a stable identifier, title, requirement text, optional source reference, and creation metadata. It describes intent but does not decide its own success.
+The plan's `task` is a nonblank string describing the requested work.
 
 ### AcceptanceCriterion
 
-One observable condition attached to a `Task`. It has a stable identifier, an unambiguous statement, provenance, and a reference to a declared verification procedure. Criteria are ordered, reviewed, and snapshotted before a run. Their content or identity must not mutate during that run.
+Each criterion has a unique `id` and a `description`. Plans v2 and v3 also require an inline
+browser `procedure`. Criteria are ordered, reviewed, and snapshotted before a run.
 
 ### VerificationRun
 
-An immutable record of one attempt to verify a task against a particular criteria snapshot and worktree state. It records run identity, timestamps, configuration, plan digest, source revision or dirty-state digest when available, environment facts, lifecycle status, and result/evidence references. Operational failure is recorded; it is never silently converted into a passing result.
+One attempt to verify a frozen plan. The run records the plan digest, environment, completion
+state, results, and evidence references. Git provenance includes the revision and a dirty-state
+flag when available. Capture timestamps belong to individual evidence artifacts.
 
 ### VerificationResult
 
-The outcome for exactly one criterion. It contains the criterion identifier, `PASS`, `FAIL`, or `UNKNOWN`, a concise reason, verifier identity/version, timing, and evidence references. A verifier crash, unsupported procedure, unavailable application, or missing decisive evidence normally yields `UNKNOWN` with diagnostic evidence rather than `FAIL` or `PASS`.
+Each result contains a criterion identifier, verdict, reason, and evidence references.
+`PASS` and `FAIL` require evidence. `UNKNOWN` can have no references, for example when the
+application cannot start. Unsupported procedures are rejected during plan validation.
 
 ### Evidence
 
@@ -66,9 +74,9 @@ indicator rather than cryptographic attestation.
 
 ### ProofReceipt
 
-The reviewable output for a completed run. Receipt v1 defines the base frozen criteria, runtime
-environment, completion state, and verdict record. Receipt v2 adds the Playwright package version,
-structured source provenance, and the SHA-256 digest of the
+A finalized run can have a receipt even when execution was incomplete. Receipt v1 records
+the frozen criteria, runtime environment, completion state, and verdict. Receipt v2 adds
+the Playwright package version, structured source provenance, and the SHA-256 digest of the
 exact persisted manifest bytes. Receipt v3 preserves those fields and adds structured execution
 metadata: every new run records `isolation_mode`, while Docker runs also record the fixed isolation
 profile, Docker server version, supplied image reference, and resolved local image ID. All versions
@@ -99,9 +107,10 @@ criteria, aggregate a run, render receipts, or decide whether an implementation 
 ### BrowserVerifier
 
 The browser library executor backed by Playwright. It accepts a loopback HTTP(S) origin separately from a
-frozen Plan v2, launches one headless Chromium browser with a fixed viewport, and gives each
-criterion a fresh `BrowserContext` and page. It executes only `navigate`, `fill`, `click`, and
-`assert_visible`, using bounded timeouts and Playwright auto-waiting. The original M4 path still
+frozen Plan v2 or v3, launches one headless Chromium browser with a fixed viewport, and gives each
+criterion a fresh `BrowserContext` and page. Both versions support `navigate`, `fill`, `click`, and
+`assert_visible`. Plan v3 adds `assert_text`, `assert_value`, `assert_count`, and `assert_hidden`.
+The executor uses bounded timeouts and Playwright auto-waiting. The original M4 path still
 returns only internal `BrowserExecutionResult` objects and requires no filesystem. M5's explicit
 evidence-enabled path reuses that same step engine, records only a minimal observation by default,
 and requires opt-in for screenshots, traces, console errors, and network summaries.
@@ -123,7 +132,7 @@ Rich capture is privacy-sensitive. Network summaries omit headers, bodies, cooki
 fragments. Console/runtime errors and process-log text receive best-effort common-secret redaction;
 screenshots and traces may still contain page data. Evidence retention is controlled by the caller.
 
-The M5 result bridge requires exact Plan v2 criterion coverage. A browser `PASS` or `FAIL` becomes a
+The result bridge requires exact criterion coverage for v2 and v3. A browser `PASS` or `FAIL` becomes a
 conclusive `VerificationResult` only when every referenced artifact is present in the supplied
 manifest and passes integrity verification, and those references include an intact
 `browser_observation`. Screenshots, traces, console errors, network summaries, and process logs are
@@ -133,8 +142,8 @@ bridge stops at results and does not render a receipt or manage an application p
 
 ### ManagedApplication
 
-`ManagedApplication` starts one explicit argv with `shell=False`, inheriting the current directory
-and environment. It immediately merges and continuously drains stdout/stderr while retaining a
+`ManagedApplication` runs an explicit argv with `shell=False` in the selected execution directory
+with the caller's environment. It merges and continuously drains stdout/stderr while retaining a
 bounded prefix. TCP readiness against the validated loopback origin is deadline-bound and checks
 for early process exit. Shutdown requests termination, waits briefly, escalates to force-kill, and
 waits for owned processes to disappear. POSIX launches use a separate session and own that process
@@ -176,11 +185,11 @@ to `127.0.0.1:<verification-port>` and forwarding only to the exact managed cont
 port. This fallback adds no network, container, host bind mount, Docker-socket access, or external
 listener. It is owned and cleaned by the Docker application lifecycle.
 
-Cleanup first closes and confirms any loopback relay, then addresses only the exact names created for the run. It requests bounded stop, inspects the
-container, escalates and force-removes if needed, confirms absence, removes and confirms the exact
-network, and finalizes the attached client and output drain. Cleanup uncertainty makes a non-FAIL
-run incomplete/`UNKNOWN`; a real browser assertion `FAIL` remains `FAIL` under the existing
-aggregate rule.
+On shutdown, DoneWitness stops any loopback relay and finalizes the attached Docker client
+before inspecting the named container. Unless the container is already absent, it requests a
+bounded stop, escalates to a kill if needed, and requests forced removal. It checks that the
+container is gone, removes and checks the named network, then joins the output reader.
+Unconfirmed cleanup makes the run incomplete. A finalized `FAIL` still takes precedence.
 
 The internal bridge is intended to remove normal external connectivity, but Docker-managed host or
 gateway services may remain reachable depending on host/runtime configuration. M8 adds no
@@ -198,16 +207,16 @@ permanent run output or starting the command. An endpoint that is already accept
 invalid run configuration; requiring a closed-to-accepting transition prevents obvious stale-service
 attribution but does not prove PID-level port ownership. The use case then preflights a new or empty
 run directory. After readiness it uses the existing evidence-enabled `BrowserVerifier`, stops the
-application, stores bounded process output, verifies and writes the evidence manifest, reloads and
-verifies that durable manifest, and only then calls the M5 result bridge. Operational failures before
-browser execution produce ordered `UNKNOWN` results without fabricated browser observations.
-Application exit or interruption marks the run incomplete while preserving any real `FAIL` already
-established.
+application, saves any available process output within the configured limit, verifies and writes
+the evidence manifest, reloads and verifies that manifest, and only then calls the result bridge.
+Startup and readiness failures produce ordered `UNKNOWN` results without browser observations.
+An unexpected application exit detected after browser execution makes the run incomplete. If an interrupt stops
+the browser before it returns the full set of results, all criteria receive `UNKNOWN`.
 
 Application cleanup precedes disposable-source inspection. When revision mode is active,
-orchestration then checks porcelain status, removes and confirms the exact worktree registration and
-path, and only afterward finalizes the manifest, results, and receipt. A dirty disposable source or
-unconfirmed removal makes the run incomplete unless an established `FAIL` dominates.
+orchestration checks Git status and attempts to remove the exact worktree and verify that
+its registration and path are gone before finalizing the bundle. If the source is dirty,
+its state is unknown, or removal is unconfirmed, the run is incomplete even when the verdict is `FAIL`.
 
 Receipt construction remains pure and uses the shared task and criterion snapshots of supported
 plans. The CLI emitted receipt v2 through M7, v3 in M8, and v4 beginning in M9. Current runs emit
@@ -247,14 +256,20 @@ inspection succeeds. Someone who controls the entire bundle can recompute the un
 
 ### CLI
 
-The CLI is the composition root. `verify` accepts Plan v2 or v3, a loopback base URL, an
-empty run directory, a bounded startup timeout, optional `--revision`, optional
+The CLI is the composition root. `verify` accepts Plan v2 or v3, a loopback base URL, a
+new or empty run directory, a bounded startup timeout, optional `--revision`, optional
 `--isolation {none,docker}` and local image reference, and a final application argv. Direct mode and
-current-worktree source selection are the defaults. It maps the completed
-receipt to `0`/`1`/`3` for `PASS`/`FAIL`/`UNKNOWN`, and uses `2` for invalid invocation or input.
+current-worktree source selection are the defaults. It maps the finalized
+receipt to `0`/`1`/`3` for `PASS`/`FAIL`/`UNKNOWN`. Invalid invocation or input exits `2`.
+Operational or integrity failures that prevent a trusted result exit `3`.
 Business rules, browser code, lifecycle state, and receipt aggregation do not live in handlers.
 `inspect --run-dir` returns `0` for an intact v2–v5 bundle, `2` for invalid input or an unsupported
 receipt, and `3` for an integrity warning.
+
+The [ecosystem adapters](ECOSYSTEM.md) use the same verdict and inspection rules. The
+optional MCP server calls the local verification functions and returns an `exit_code` in
+each tool result. The composite GitHub Action runs the CLI, checks the bundle against the
+JSON summary, and requires a verified `PASS` at its final gate.
 
 v0.1 keeps text and JSON as outer presentation modes. The versioned JSON summary is emitted only
 after the receipt/manifest bundle is finalized and the existing read-only self-inspection succeeds;
@@ -307,7 +322,7 @@ Use direct function calls and local files in v0.1. There is no need for services
 
 ## Deterministic versus LLM-assisted behavior
 
-The v0.1 deterministic path includes schema validation, plan hashing, application readiness checks, declared browser/command procedures, explicit assertions, evidence capture, result aggregation, receipt rendering, and exit codes. Given equivalent application state and environment, these operations should be replayable and explain discrepancies.
+The v0.1 deterministic path includes schema validation, plan hashing, application readiness checks, declared browser procedures, explicit assertions, evidence capture, result aggregation, receipt rendering, and exit codes. Given equivalent application state and environment, these operations should be replayable and explain discrepancies.
 
 Equivalent maintained runs compare stable semantics rather than claiming byte-identical run roots.
 Evidence capture timestamps, selected ports in process logs, their derived artifact hashes, and the
@@ -322,10 +337,11 @@ DoneWitness operates on repository state, commands, URLs, plans, observations, a
 
 ## Failure semantics
 
-Unsupported procedure or step syntax is invalid plan input because Plan v2 is strict. For a valid
-browser procedure, `PASS` means every step and declared assertion succeeded. `FAIL` means a supported
-explicit assertion contradicted the criterion. `UNKNOWN` means execution could not establish the
-criterion, including browser infrastructure failure, unreachable navigation, or a fill/click failure
+Plans v2 and v3 reject unsupported procedure or step syntax. For a valid browser procedure,
+`PASS` means every step and declared assertion succeeded. `FAIL` indicates an assertion failure,
+which can include invalid selectors in v2 (see [failure modes](FAILURE_MODES.md)).
+`UNKNOWN` means execution could not establish the criterion, for example because of
+browser infrastructure failure, unreachable navigation, or a fill/click failure
 before an assertion. Unexpected DoneWitness programming bugs still surface rather than being
 silently converted to `UNKNOWN`. Evidence capture failure is not an application `FAIL`; insufficient
 or invalid durable evidence prevents a conclusive outcome from crossing into the domain result.

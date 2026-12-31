@@ -3,7 +3,7 @@
 [English](../README.md) · [v0.2.0 发布说明](https://github.com/Drippinblood333/DoneWitness/releases/tag/v0.2.0) · [PyPI](https://pypi.org/project/donewitness/)
 
 DoneWitness 是一款命令行工具，在 Chromium 中按你审阅过的验收计划检查 AI 编写的本地 Web 应用，
-并生成回执，列出每项检查的 **PASS**、**FAIL** 或 **UNKNOWN** 结论及相应证据。
+并生成回执，列出每项检查的 **PASS**、**FAIL** 或 **UNKNOWN** 结论。PASS 和 FAIL 必须有证据支持。
 
 ![DoneWitness 检查记账应用。页面显示“Saved”，输入校验和金额计算均通过，但重新打开页面后记录消失，持久化检查失败。](assets/demo.gif)
 
@@ -52,7 +52,7 @@ donewitness verify --plan examples/expenses.plan.json \
 donewitness inspect --run-dir .donewitness/expenses
 ```
 
-要试验金额计算错误，可改用 `--fault wrong-total`。每次执行需使用新的运行目录。
+要试验金额计算错误，可改用 `--fault wrong-total`。每次执行可使用新目录或已有的空目录。
 `--app-command` 必须是最后一个 DoneWitness 参数，之后的内容全部属于应用启动命令。
 Linux 可能需要额外安装 Chromium 系统依赖，参见 [CLI 指南](CLI_REFERENCE.md)。
 
@@ -72,7 +72,7 @@ Linux 可能需要额外安装 Chromium 系统依赖，参见 [CLI 指南](CLI_R
 ## v0.2.0 的改进
 
 - 新增文本、输入值、元素数量和隐藏状态四类断言，使用显式 Plan v3。
-- 离线 `validate` 在启动应用前检查格式和摘要；格式有效不等于应用验收通过。
+- 离线 `validate` 检查计划格式并计算摘要，格式有效不等于应用验收通过。
 - 延迟加载执行依赖。本机帮助/版本查询启动中位耗时分别约为 **416→130 ms**、
   **420→120 ms**；仅指 CLI 启动，不代表浏览器验证整体提速。
 - 应用启动阶段被中断时，仍保存不完整的 UNKNOWN 回执。
@@ -89,12 +89,16 @@ Linux 可能需要额外安装 Chromium 系统依赖，参见 [CLI 指南](CLI_R
 当前源码的新运行生成 v5 回执。`inspect` 会逐字节核对 `receipt.txt` 与 JSON 回执的 UTF-8
 渲染。历史 v2–v4 归档只需 JSON 回执、证据清单和引用的证据文件即可通过完整性检查。
 
-| 退出码 | 含义 |
+计划格式有效时，`validate` 返回 0，输入无效时返回 2。
+证据包完整时，即使原判定为 FAIL 或 UNKNOWN，`inspect` 也返回 0。
+输入无效时，`inspect` 返回 2，完整性检查失败时返回 3。
+
+| `verify` 退出码 | 含义 |
 | --- | --- |
 | 0 | PASS：声明的检查全部通过 |
-| 1 | FAIL：检查发现行为与预期矛盾 |
+| 1 | FAIL：至少一项检查有证据表明失败，即使运行未完整结束 |
 | 2 | 参数或计划无效 |
-| 3 | UNKNOWN / 不完整：执行或证据不足以得出结论 |
+| 3 | UNKNOWN 或无法得出可信结果 |
 
 PASS 只覆盖你写下的检查，遗漏需求不会自动补全。默认直接执行模式使用你的用户权限；
 可选 Docker 模式也不构成恶意代码安全保证。截图和 trace 属于可选库级捕获，默认不会开启。
