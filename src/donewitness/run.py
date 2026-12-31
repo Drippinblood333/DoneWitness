@@ -40,6 +40,7 @@ from donewitness.isolation import (
     DockerIsolationConfigurationError,
     DockerIsolationPreflight,
     DockerManagedApplication,
+    DockerStartupCleanupInterrupt,
     preflight_docker_isolation,
 )
 from donewitness.plan import PlanError, load_plan, plan_digest
@@ -323,10 +324,13 @@ def verify_local_application(
                     command,
                     max_log_bytes=store.limits.max_text_artifact_size_bytes,
                 )
-        except KeyboardInterrupt:
+        except KeyboardInterrupt as error:
             interrupted = True
             operational_reason = _INTERRUPTED_REASON
             limitations.append("Verification was interrupted during application startup.")
+            if isinstance(error, DockerStartupCleanupInterrupt):
+                cleanup_failed = True
+                limitations.append(str(error))
         except ApplicationStartError as error:
             operational_reason = (
                 "Application executable could not start"

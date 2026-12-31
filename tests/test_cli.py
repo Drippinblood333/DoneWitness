@@ -6,13 +6,16 @@ import json
 import socket
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from pytest import CaptureFixture
 
 from donewitness import __version__
 from donewitness.cli import EXIT_UNKNOWN, EXIT_USAGE, main
-from donewitness.isolation import DockerIsolationPreflight
+from donewitness.domain import Verdict
+from donewitness.inspection import inspect_run_directory
+from donewitness.isolation import DockerIsolationConfigurationError, DockerIsolationPreflight
 
 VALID_V1_PLAN = {
     "schema_version": 1,
@@ -568,6 +571,56 @@ def test_docker_base_url_boundary_is_exit_2_before_startup(
     assert exit_code == EXIT_USAGE
     assert "Docker isolation base URL" in captured.err
     assert not marker.exists()
+
+
+@pytest.mark.parametrize("cleanup_confirmed", [True, False])
+@pytest.mark.parametrize("interrupt", [True, False])
+def test_docker_start_failure_records_cleanup_uncertainty_in_unknown_receipt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cleanup_confirmed: bool, interrupt: bool,
+) -> None:
+    plan = tmp_path / "plan.json"
+    write_plan(plan)
+    run_dir = tmp_path / "run"
+    preflight = DockerIsolationPreflight(
+        docker_executable="docker",
+        docker_server_version="28.3.1",
+        image_reference="python:3.12-slim",
+        image_id=f"sha256:{'a' * 64}",
+        source_root=Path.cwd(),
+        port=8765,
+    )
+    monkeypatch.setattr("donewitness.run.preflight_docker_isolation", Mock(return_value=preflight))
+    monkeypatch.setattr("donewitness.run.endpoint_accepts_connection", lambda url: False)
+    failure = KeyboardInterrupt() if interrupt else DockerIsolationConfigurationError("private")
+    monkeypatch.setattr("donewitness.isolation._run_cli", Mock(side_effect=failure))
+    monkeypatch.setattr(
+        "donewitness.isolation._cleanup_partial_start", Mock(return_value=cleanup_confirmed)
+    )
+    exit_code = main(
+        verify_args(
+            plan=plan,
+            run_dir=run_dir,
+            app_command=["app"],
+            isolation="docker",
+            isolation_image=preflight.image_reference,
+        )
+    )
+
+    assert exit_code == EXIT_UNKNOWN
+    receipt = inspect_run_directory(run_dir).receipt
+    assert not receipt.completed
+    assert receipt.overall_verdict is Verdict.UNKNOWN
+    warning = "Partial Docker resource cleanup could not be confirmed after interrupt."
+    if interrupt:
+        assert receipt.criteria[0].reason == "Verification was interrupted"
+        assert "Verification was interrupted during application startup." in receipt.limitations
+        assert (warning in receipt.limitations) is not cleanup_confirmed
+    else:
+        reason = "Docker internal network creation did not complete after successful preflight"
+        if not cleanup_confirmed:
+            reason += "; partial Docker resource cleanup could not be confirmed"
+        assert receipt.criteria[0].reason == reason
+        assert warning not in receipt.limitations
 
 
 def test_docker_preexisting_endpoint_is_rejected_before_container_start(
