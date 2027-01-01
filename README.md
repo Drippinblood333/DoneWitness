@@ -78,6 +78,9 @@ The expense demo runs **one acceptance plan against three implementations**.
 These are real Chromium runs against controlled faults. The example uses localStorage.
 It doesn't test backend durability or show that DoneWitness can catch every bug.
 
+The [todo app verification record](docs/REAL_USE_EVIDENCE.md) includes a plan frozen
+before implementation, excerpts from both receipts and a separate server restart check.
+
 **v0.2.0** adds text, value, count, and hidden-state assertions, offline plan validation,
 and lighter CLI startup. Measured help/version startup dropped **69–72%** on one Windows
 machine. No new runtime dependencies. [Measurements and limits](https://github.com/Drippinblood333/DoneWitness/blob/main/docs/releases/v0.2.0-evidence.md).
