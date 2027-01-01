@@ -127,6 +127,13 @@ See [Claude Code and Codex configuration](docs/ECOSYSTEM.md#local-mcp-server) an
 Run only reviewed plans and apps. Use `contents: read` for checkout and add
 `pull-requests: write` only for optional comments. Evidence upload is opt-in.
 
+### Platforms
+
+The [platform tier](docs/MULTIPLATFORM.md) depends on how the agent calls DoneWitness.
+Tier A means automatic local calls via MCP or a skill. Claude Code and Codex can use this path.
+Tier B uses remote MCP, a tunnel or confirmation for each run.
+Tier C uses manually pasted plan and receipt templates with no live verification.
+
 ## Boundaries and details
 
 Direct mode executes the application with your user permissions. Optional Docker

@@ -1,0 +1,223 @@
+# Multi-platform architecture
+
+**Decision.** Keep one model-independent verification core for locally runnable web
+apps. Give each platform one thin adapter. Start with configuration for the
+[existing local MCP server](ECOSYSTEM.md#local-mcp-server). Add a skill, package or
+function wrapper only where the client needs it. The CLI remains usable on its own.
+
+**Non-goals** include a hosted DoneWitness service, accounts, LLM judging,
+per-platform forks of the core and a general plugin framework.
+
+## Capability tiers
+
+Grade the actual execution path. Changing the model alone does not change the tier.
+
+| Tier | Who runs verification? |
+| --- | --- |
+| A — automatic | After setup and review, the agent calls DoneWitness automatically through local MCP or a local skill. |
+| B — semi-automatic | The call uses remote MCP or a tunnel, or the user must confirm each run. |
+| C — manual | The user pastes plan and receipt templates. There is no live verification in the client. |
+
+A skill that only supplies text is Tier C. A client that asks before every local
+call is Tier B. A pasted receipt can describe a separate CLI run, but the client
+cannot establish its integrity from the pasted text.
+
+## Core and adapter responsibilities
+
+The adapter translates client inputs and presents results. The operator reviews
+the app, command and plan, then fixes the workspace, loopback URL and application
+argv at server startup. Tools accept paths within that workspace. They cannot
+select a shell command. Without `--app-command`, execution is disabled. Direct
+execution uses the server user's permissions. Keep credentials and raw evidence
+out of prompts and templates.
+
+The [core](ARCHITECTURE.md) freezes the plan, executes its browser procedures,
+checks evidence and writes the receipt. A `FAIL` backed by evidence takes
+precedence, even on an incomplete run. Otherwise uncertainty or incomplete
+execution yields `UNKNOWN`. A `PASS` requires a completed run with at least
+one criterion and evidence that every criterion passed.
+Adapters preserve the criteria, verdict, evidence references and drift warnings.
+
+### Public contracts
+
+- **[Plans](PLANS.md)** use `schema_version`. Validate v1 (criteria only), v2
+  (browser procedures) and v3 (adds text, value, count and hidden assertions).
+  Execute only v2 and v3. Never drop assertions to fit an older version.
+- **[Receipts](ARCHITECTURE.md#proofreceipt)** from this checkout use v5.
+  Inspect v2–v5 against the manifest and referenced artifacts. V5 also requires
+  `receipt.txt` to match the exact UTF-8 rendering of `receipt.json`. V1 lacks a
+  manifest binding and cannot be inspected. Hashes detect inconsistencies but
+  cannot authenticate a bundle rewritten in full. The evidence manifest and
+  [CLI JSON summary](CI.md) each have their own schema v1.
+
+The optional `donewitness-mcp` server exposes three tools over stdio. Each returns
+`status` and `exit_code`. Read `structuredContent` first, with JSON text as the
+fallback for older SDKs.
+
+| MCP tool | CLI equivalent | Exit codes and result |
+| --- | --- | --- |
+| `validate_plan(plan, expected_digest?)` | `validate` | 0 valid format, criterion count and canonical plan digest. 2 invalid input. |
+| `verify(plan, run_dir, expected_digest?)` | `verify` | 0 PASS, 1 FAIL, 2 invalid invocation or input, 3 UNKNOWN or no trustworthy result. |
+| `inspect_run(run_dir)` | `inspect` | 0 intact bundle with its recorded verdict, 2 invalid input or unsupported receipt, 3 integrity warning. |
+
+Pass the reviewed plan's digest as `expected_digest` to reject a mismatch before
+startup. Use a new or empty run directory. Only `status: verified` carries a new
+verdict. Distinguish a verified `UNKNOWN` from `incomplete` or `integrity_error`
+(also code 3, no trusted verdict). An `input_error` returns code 2. Validation and
+inspection can both succeed for an app that fails its checks.
+
+### Adapter compatibility
+
+Declare the target in the adapter README or beside the configuration snippet.
+Give the DoneWitness release range tested, or the exact source commit for
+unreleased features, plus the tools and schema versions consumed. This example
+targets the checkout used for this design.
+
+> DoneWitness commit `b4f8b8592819c5f217d68d486a8aacea2bde22fa` with `[mcp]`.
+> Tools `validate_plan`, `verify`, `inspect_run`. Execute Plan v2/v3.
+> Expect receipt v5 for new runs and summary v1.
+
+The published v0.2.0 checkout predates MCP. A package version alone cannot
+identify this source. Follow the [versioning policy](VERSIONING.md) when widening
+support. Pre-1.0 minor releases may change behavior. Patches should preserve
+documented contracts. Breaking changes require release notes and upgrade guidance.
+
+Client paths, packaging, instructions and presentation may change independently.
+For a declared target, keep tool names, argument and result meanings, schema
+semantics, exit codes and verdict rules fixed. Use documented interfaces only.
+Stop with a compatibility error on unsupported formats or missing required fields.
+Rerun the adapter checks before claiming support for a new target.
+
+## Platform entry points
+
+The platform facts below were checked on 2027-01-01. Tiers describe achievable
+paths. End-to-end use in each named client remains **UNVERIFIED**. Adapter choices
+and costs are design estimates. **S** covers configuration or templates, **M**
+adds packaging or a local wrapper, and **L** requires a new transport boundary.
+
+### Claude Code
+
+[Claude Code MCP](https://code.claude.com/docs/en/mcp) accepts local stdio servers
+via `.mcp.json` or `claude mcp add`. [Skills](https://claude.com/docs/connectors/building/skills)
+use `SKILL.md` in `~/.claude/skills/` or `.claude/skills/`. Plugins can bundle
+skills, commands, agents, hooks and MCP servers. Skills over MCP is in beta.
+
+**Tier A · S.** Use the [project configuration](ECOSYSTEM.md#local-mcp-server).
+An optional local skill can describe the three calls without relying on the beta.
+
+### Codex (OpenAI)
+
+[Codex MCP](https://developers.openai.com/codex/mcp/) uses `[mcp_servers.*]` in
+`config.toml`. The maintainer also checked this layout locally. Other entry
+points in the same review were `.agents/skills/<name>/SKILL.md`, `AGENTS.md`
+instructions, plugins and the marketplace.
+
+**Tier A · S.** Use the [TOML example](ECOSYSTEM.md#local-mcp-server) to start
+the same server. Instructions alone cannot establish that a run took place.
+
+### Antigravity (Google)
+
+The app, IDE and CLI share [MCP configuration](https://developers.google.com/workspace/guides/configure-mcp-servers)
+at `~/.gemini/config/mcp_config.json` or workspace `.agents/mcp_config.json`.
+Entry points include local stdio, remote Streamable HTTP, plugins, skills and
+the CLI's `agy mcp add`. See the [Antigravity codelab](https://codelabs.developers.google.com/google-workspace-mcp-antigravity).
+
+**Tier A · S.** Supply a local stdio configuration snippet only. The remote
+transport is unnecessary for this path.
+
+### Gemini CLI
+
+Use `gemini mcp add` or `mcpServers` in `settings.json`.
+[Extensions](https://codelabs.developers.google.com/getting-started-gemini-cli-extensions)
+bundle MCP servers, commands, skills and hooks using `gemini-extension.json`
+and install with `gemini extensions install <github-url>`.
+
+**Tier A · M.** Distribute the local server configuration as an extension for
+remaining users. The [June 2026 migration account](https://dev.to/skryvo/gemini-cli-mcp-and-extensions-after-the-antigravity-move-2aa7)
+(secondary) reports that free, Google AI Pro and Ultra users moved to Antigravity
+CLI. Gemini CLI remains for Code Assist Standard/Enterprise licenses and paid API keys.
+
+### WorkBuddy (Tencent)
+
+[MCP connectors](https://www.tencentcloud.com/document/product/1316/84469) use the
+custom connector UI or `~/.workbuddy/mcp.json`. [Skill packages](https://www.tencentcloud.com/document/product/1316/84483)
+use `SKILL.md` under `~/.workbuddy/skills/` or UI upload. WorkBuddy Code plugins
+can bundle skills, agents, hooks and MCP servers with `.mcp.json` at the plugin root.
+
+**Tier C first · M.** Start with a skill package containing manual templates.
+A [November 2026 third-party test](https://lianjieqi.ai/articles/install-mcp-skill-in-agents/)
+found that cloud-container tasks could not reach a server on the user's machine.
+Local execution exists but was not retested. Local MCP reachability is
+**UNVERIFIED**. Tier A requires an automatic local stdio call. Use Tier B only
+if a confirmed or remote call actually works. Otherwise stay at Tier C.
+
+### DeepSeek
+
+The [DeepSeek function calling docs](https://api-docs.deepseek.com/guides/function_calling)
+describe `tools` and `tool_calls`. The caller executes functions. See also the
+[secondary API guide](https://freakyjolly.com/deepseek-api-function-calling/)
+for the OpenAI/Anthropic-compatible API.
+
+**Developer API · Tier A · M.** In a developer's own agent loop, expose the three
+tools as function definitions and dispatch calls automatically to local MCP.
+Keep command selection outside the model's arguments.
+
+**Consumer app · Tier C · S.** Offer pasteable templates. A consumer plugin or
+MCP entry point is **UNVERIFIED**. API function calling establishes no app access.
+
+### ChatGPT App
+
+The [connector guide](https://agentsfordevs.com/guides/chatgpt-mcp-connectors)
+and [custom connector guide](https://mcpeasy.net/chatgpt-custom-connector) are
+secondary sources checked against OpenAI documentation and help in December 2026.
+Custom MCP servers are added as plugins on the web only at `chatgpt.com/plugins`.
+They require remote HTTPS (Streamable HTTP or SSE), with OpenAI's Secure MCP
+Tunnel for private servers. Authentication options are OAuth or no auth.
+API keys are unsupported.
+
+The guides report admin-created full MCP access including write actions for
+Business, Enterprise and Edu, and read/fetch only for Pro. Free and Plus access
+was unstated in OpenAI help and remains **UNVERIFIED**.
+
+**Tier C for most consumers · S. Tier B at best · L.** Offer templates. Local
+stdio cannot connect directly. A live path would require suitable plan permissions
+and an HTTPS adapter or tunnel. Keep that work outside the local-only design.
+
+## Rollout and acceptance
+
+These phases describe proposed work. For each live adapter, record the client
+and core versions, execution mode and any prompts. Use the same reviewed
+[expense plan](../examples/expenses.plan.json) for the working app and
+`fake-save`. Require PASS (0) and FAIL (1) respectively, with the same plan
+digest. Inspection must return 0 for both bundles and preserve each verdict.
+Check that startup failure yields UNKNOWN (3), a digest mismatch prevents
+execution (2) and editing a copy of the v5 text receipt makes inspection return
+3 without a trusted verdict. Claim Tier A only after observing automatic local calls.
+
+| Phase | Deliverable | Acceptance criteria |
+| --- | --- | --- |
+| 1 | Check existing Claude Code and Codex examples and add an Antigravity snippet. | Each client discovers all three tools and meets the live checks. Record Tier B where confirmation is required. |
+| 2 | Publish shared Tier C plan and receipt templates for manual use, including DeepSeek's consumer app. | A pasted draft validates locally after completion. The blank receipt claims no verdict and the instructions require separate CLI verification and inspection. |
+| 3 | Package the Gemini CLI extension and document the DeepSeek developer wrapper. | Install on an eligible Gemini CLI setup and exercise the wrapper in a developer loop. Both meet the live checks without accepting model-supplied commands. |
+| 4 | Package the WorkBuddy skill and test local and cloud modes separately. | Verify the manual workflow in each mode. Record reachability and prompts per mode. Require the live checks before raising either tier. |
+| 5 | Document the ChatGPT App template workflow and assess remote feasibility. | Demonstrate manual handoff without claiming a live call. Keep Tier C unless a separate product and security review approves a transport and an eligible plan passes live checks. |
+
+## Open questions
+
+- Which client versions and permission settings allow a full run without prompts?
+- Can WorkBuddy local mode reach local stdio? Does the cloud limitation still hold?
+- Does the DeepSeek consumer app expose a plugin or MCP entry point?
+- What access do ChatGPT Free and Plus provide? Can a private transport meet the
+  local-only boundary without adding a hosted DoneWitness component?
+
+## 中文摘要
+
+DoneWitness 只维护一套本地验证核心。各平台通过配置、技能包或轻量封装调用同一组工具。
+核心按冻结的计划执行检查，根据证据生成 PASS、FAIL 或 UNKNOWN 回执。模型不参与判定。
+适配器须注明目标版本或源码提交、所用工具和格式版本。
+
+先验证 Claude Code、Codex 和 Antigravity 的本地 MCP 配置，再提供手动模板、
+Gemini CLI 扩展和 DeepSeek API 封装。通过本地 MCP 或技能自动调用才算 Tier A。
+远程调用、隧道或逐次确认属于 Tier B。手动粘贴模板属于 Tier C，无法实时验证。
+WorkBuddy 本地连通性和 DeepSeek 消费端入口尚未验证。ChatGPT App 最后评估，
+多数个人用户按 Tier C 处理。各平台的实际等级以相应客户端的运行记录为准。

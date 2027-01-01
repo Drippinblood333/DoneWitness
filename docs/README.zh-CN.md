@@ -115,6 +115,13 @@ PASS 只覆盖你写下的检查，遗漏需求不会自动补全。默认直接
 检出代码需要 `contents: read`，仅在启用 PR 评论时增加 `pull-requests: write`。
 fork 的只读令牌可能导致评论失败，验收结论仍会保留。证据上传默认关闭。
 
+### 平台适配
+
+[平台适配等级](MULTIPLATFORM.md)取决于智能体调用 DoneWitness 的方式。
+Tier A 可通过本地 MCP 或技能自动调用，例如 Claude Code 和 Codex。
+Tier B 通过远程 MCP 或隧道调用，或由用户逐次确认执行。
+Tier C 由用户手动粘贴计划和回执模板，不提供实时验证。
+
 [计划格式](PLANS.md) · [完整 CLI](CLI_REFERENCE.md) · [安全与隐私](SECURITY_AND_PRIVACY.md) · [贡献指南](../CONTRIBUTING.md)
 
 欢迎通过 [Issues](https://github.com/Drippinblood333/DoneWitness/issues) 分享可复现的问题，
