@@ -1,0 +1,119 @@
+{
+  "schema_version": 3,
+  "task": "Manage a persistent local todo list using HTML forms",
+  "criteria": [
+    {
+      "id": "AC-EMPTY",
+      "description": "An empty title shows an error and leaves the list empty after reload",
+      "procedure": {
+        "type": "browser",
+        "steps": [
+          {"type": "navigate", "path": "/"},
+          {"type": "assert_count", "selector": "#todos li", "count": 0},
+          {"type": "fill", "selector": "#title", "value": ""},
+          {"type": "click", "selector": "#add"},
+          {"type": "assert_visible", "selector": "#error"},
+          {"type": "assert_text", "selector": "#error", "text": "Title is required"},
+          {"type": "assert_count", "selector": "#todos li", "count": 0},
+          {"type": "navigate", "path": "/"},
+          {"type": "assert_count", "selector": "#todos", "count": 1},
+          {"type": "assert_count", "selector": "#todos li", "count": 0}
+        ]
+      }
+    },
+    {
+      "id": "AC-SPACES",
+      "description": "A whitespace-only title shows an error and leaves the list empty after reload",
+      "procedure": {
+        "type": "browser",
+        "steps": [
+          {"type": "navigate", "path": "/"},
+          {"type": "assert_count", "selector": "#todos li", "count": 0},
+          {"type": "fill", "selector": "#title", "value": "   "},
+          {"type": "click", "selector": "#add"},
+          {"type": "assert_visible", "selector": "#error"},
+          {"type": "assert_text", "selector": "#error", "text": "Title is required"},
+          {"type": "assert_count", "selector": "#todos li", "count": 0},
+          {"type": "navigate", "path": "/"},
+          {"type": "assert_count", "selector": "#todos", "count": 1},
+          {"type": "assert_count", "selector": "#todos li", "count": 0}
+        ]
+      }
+    },
+    {
+      "id": "AC-ADD",
+      "description": "Adding a todo shows its title and open status and clears the input",
+      "procedure": {
+        "type": "browser",
+        "steps": [
+          {"type": "navigate", "path": "/"},
+          {"type": "fill", "selector": "#title", "value": "Buy milk"},
+          {"type": "click", "selector": "#add"},
+          {"type": "assert_count", "selector": "#todos li", "count": 1},
+          {"type": "assert_visible", "selector": "#todos li .title"},
+          {"type": "assert_text", "selector": "#todos li .title", "text": "Buy milk"},
+          {"type": "assert_visible", "selector": "#todos li .status"},
+          {"type": "assert_text", "selector": "#todos li .status", "text": "Open"},
+          {"type": "assert_value", "selector": "#title", "value": ""}
+        ]
+      }
+    },
+    {
+      "id": "AC-RETURN",
+      "description": "A new todo survives a visit to the About page and back",
+      "procedure": {
+        "type": "browser",
+        "steps": [
+          {"type": "navigate", "path": "/"},
+          {"type": "fill", "selector": "#title", "value": "Call Sam"},
+          {"type": "click", "selector": "#add"},
+          {"type": "assert_visible", "selector": "#todos .title:text-is('Call Sam')"},
+          {"type": "click", "selector": "a[href='/about']"},
+          {"type": "assert_visible", "selector": "h1"},
+          {"type": "assert_text", "selector": "h1", "text": "About this list"},
+          {"type": "click", "selector": "a[href='/']"},
+          {"type": "assert_visible", "selector": "#todos .title:text-is('Call Sam')"}
+        ]
+      }
+    },
+    {
+      "id": "AC-DONE",
+      "description": "An open todo marked done still reads Done after reload",
+      "procedure": {
+        "type": "browser",
+        "steps": [
+          {"type": "navigate", "path": "/"},
+          {"type": "fill", "selector": "#title", "value": "Pay rent"},
+          {"type": "click", "selector": "#add"},
+          {"type": "assert_text", "selector": "#todos li:has-text('Pay rent') .status", "text": "Open"},
+          {"type": "click", "selector": "#todos li:has-text('Pay rent') .done"},
+          {"type": "assert_text", "selector": "#todos li:has-text('Pay rent') .status", "text": "Done"},
+          {"type": "navigate", "path": "/"},
+          {"type": "assert_visible", "selector": "#todos li:has-text('Pay rent') .status"},
+          {"type": "assert_text", "selector": "#todos li:has-text('Pay rent') .status", "text": "Done"}
+        ]
+      }
+    },
+    {
+      "id": "AC-DELETE",
+      "description": "Deleting one todo removes it after reload and leaves another visible",
+      "procedure": {
+        "type": "browser",
+        "steps": [
+          {"type": "navigate", "path": "/"},
+          {"type": "fill", "selector": "#title", "value": "Water basil"},
+          {"type": "click", "selector": "#add"},
+          {"type": "fill", "selector": "#title", "value": "Pick up parcel"},
+          {"type": "click", "selector": "#add"},
+          {"type": "assert_visible", "selector": "#todos .title:text-is('Pick up parcel')"},
+          {"type": "assert_visible", "selector": "#todos .title:text-is('Water basil')"},
+          {"type": "click", "selector": "#todos li:has-text('Pick up parcel') .delete"},
+          {"type": "assert_count", "selector": "#todos li:has-text('Pick up parcel')", "count": 0},
+          {"type": "navigate", "path": "/"},
+          {"type": "assert_visible", "selector": "#todos .title:text-is('Water basil')"},
+          {"type": "assert_count", "selector": "#todos li:has-text('Pick up parcel')", "count": 0}
+        ]
+      }
+    }
+  ]
+}
