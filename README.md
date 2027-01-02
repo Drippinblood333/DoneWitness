@@ -147,6 +147,11 @@ Connected) and exercised PASS and FAIL with simulated DeepSeek calls.
 Gemini in-session calls and the live DeepSeek API remain **UNVERIFIED**.
 The DeepSeek consumer app uses the Tier C templates.
 
+The [WorkBuddy skill package](adapters/workbuddy/README.md) includes the
+same stdio configuration. [Phase 4 checks](docs/STAGE4_TESTS.md) verified
+the configuration and local MCP protocol with Python. WorkBuddy local and
+cloud modes remain **UNVERIFIED**. Use Tier C until the live checks pass.
+
 ## Boundaries and details
 
 Direct mode executes the application with your user permissions. Optional Docker
