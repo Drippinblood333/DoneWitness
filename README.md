@@ -122,7 +122,7 @@ can also recompute its hashes.
 
 The MCP server and GitHub Action postdate the v0.2.0 demo checkout. From a checkout
 that includes them, install the optional stdio server with `python -m pip install ".[mcp]"`.
-See [Claude Code and Codex configuration](docs/ECOSYSTEM.md#local-mcp-server) and the
+See [Claude Code, Codex and Antigravity configuration](adapters/README.md) and the
 [minimal GitHub Action workflow](docs/ECOSYSTEM.md#composite-github-action).
 Run only reviewed plans and apps. Use `contents: read` for checkout and add
 `pull-requests: write` only for optional comments. Evidence upload is opt-in.
@@ -130,9 +130,14 @@ Run only reviewed plans and apps. Use `contents: read` for checkout and add
 ### Platforms
 
 The [platform tier](docs/MULTIPLATFORM.md) depends on how the agent calls DoneWitness.
-Tier A means automatic local calls via MCP or a skill. Claude Code and Codex can use this path.
+Tier A means automatic local calls via MCP or a skill.
 Tier B uses remote MCP, a tunnel or confirmation for each run.
 Tier C uses manually pasted plan and receipt templates with no live verification.
+
+The [Phase 1 checks](docs/STAGE1_MCP_TESTS.md) passed through the Python MCP
+client. Codex and Antigravity CLI listed the configured server. Claude Code was
+unavailable. All three are **protocol-level verified, client end-to-end UNVERIFIED**.
+Automatic calls and per-run prompts remain untested.
 
 ## Boundaries and details
 

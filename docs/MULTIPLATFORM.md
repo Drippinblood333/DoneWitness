@@ -102,8 +102,8 @@ via `.mcp.json` or `claude mcp add`. [Skills](https://claude.com/docs/connectors
 use `SKILL.md` in `~/.claude/skills/` or `.claude/skills/`. Plugins can bundle
 skills, commands, agents, hooks and MCP servers. Skills over MCP is in beta.
 
-**Tier A · S.** Use the [project configuration](ECOSYSTEM.md#local-mcp-server).
-An optional local skill can describe the three calls without relying on the beta.
+**Local stdio · S.** Use the [project configuration](../adapters/claude-code/.mcp.json).
+The [Phase 1 check](STAGE1_MCP_TESTS.md) parsed the JSON. Claude Code was unavailable.
 
 ### Codex (OpenAI)
 
@@ -112,8 +112,9 @@ An optional local skill can describe the three calls without relying on the beta
 points in the same review were `.agents/skills/<name>/SKILL.md`, `AGENTS.md`
 instructions, plugins and the marketplace.
 
-**Tier A · S.** Use the [TOML example](ECOSYSTEM.md#local-mcp-server) to start
-the same server. Instructions alone cannot establish that a run took place.
+**Local stdio · S.** Use the [TOML snippet](../adapters/codex/config.toml).
+In [Phase 1](STAGE1_MCP_TESTS.md), Codex 0.180.0 listed the enabled server
+and displayed the configured stdio command. Tool calls used the Python client.
 
 ### Antigravity (Google)
 
@@ -122,8 +123,9 @@ at `~/.gemini/config/mcp_config.json` or workspace `.agents/mcp_config.json`.
 Entry points include local stdio, remote Streamable HTTP, plugins, skills and
 the CLI's `agy mcp add`. See the [Antigravity codelab](https://codelabs.developers.google.com/google-workspace-mcp-antigravity).
 
-**Tier A · S.** Supply a local stdio configuration snippet only. The remote
-transport is unnecessary for this path.
+**Local stdio · S.** Use the [JSON snippet](../adapters/antigravity/mcp_config.json).
+In [Phase 1](STAGE1_MCP_TESTS.md), CLI 1.5.18 listed and added the server
+without login. Tool calls used the Python client.
 
 ### Gemini CLI
 
@@ -185,7 +187,7 @@ and an HTTPS adapter or tunnel. Keep that work outside the local-only design.
 
 ## Rollout and acceptance
 
-These phases describe proposed work. For each live adapter, record the client
+For each live adapter, record the client
 and core versions, execution mode and any prompts. Use the same reviewed
 [expense plan](../examples/expenses.plan.json) for the working app and
 `fake-save`. Require PASS (0) and FAIL (1) respectively, with the same plan
@@ -196,7 +198,7 @@ execution (2) and editing a copy of the v5 text receipt makes inspection return
 
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
-| 1 | Check existing Claude Code and Codex examples and add an Antigravity snippet. | Each client discovers all three tools and meets the live checks. Record Tier B where confirmation is required. |
+| 1 | [Local snippets](../adapters/README.md) for Claude Code, Codex and Antigravity. [Protocol checks passed, client runs pending](STAGE1_MCP_TESTS.md). | Each client discovers all three tools and meets the live checks. Record Tier B where confirmation is required. |
 | 2 | Publish shared Tier C plan and receipt templates for manual use, including DeepSeek's consumer app. | A pasted draft validates locally after completion. The blank receipt claims no verdict and the instructions require separate CLI verification and inspection. |
 | 3 | Package the Gemini CLI extension and document the DeepSeek developer wrapper. | Install on an eligible Gemini CLI setup and exercise the wrapper in a developer loop. Both meet the live checks without accepting model-supplied commands. |
 | 4 | Package the WorkBuddy skill and test local and cloud modes separately. | Verify the manual workflow in each mode. Record reachability and prompts per mode. Require the live checks before raising either tier. |
