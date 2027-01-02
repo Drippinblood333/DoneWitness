@@ -129,13 +129,15 @@ without login. Tool calls used the Python client.
 
 ### Gemini CLI
 
-Use `gemini mcp add` or `mcpServers` in `settings.json`.
-[Extensions](https://codelabs.developers.google.com/getting-started-gemini-cli-extensions)
-bundle MCP servers, commands, skills and hooks using `gemini-extension.json`
-and install with `gemini extensions install <github-url>`.
+**Local extension · M.** The [Gemini CLI package](../adapters/gemini-cli/README.md)
+bundles the operator-configured stdio server and `GEMINI.md` instructions in
+the [extension format](https://geminicli.com/docs/extensions/reference/).
+[Phase 3](STAGE3_TESTS.md) validated the manifest, installed and enabled
+the extension on Gemini CLI 0.71.1, and `gemini mcp list` reported the
+server Connected. In-session prompts and model calls remain **UNVERIFIED**
+(stored OAuth session expired).
 
-**Tier A · M.** Distribute the local server configuration as an extension for
-remaining users. The [June 2026 migration account](https://dev.to/skryvo/gemini-cli-mcp-and-extensions-after-the-antigravity-move-2aa7)
+The [June 2026 migration account](https://dev.to/skryvo/gemini-cli-mcp-and-extensions-after-the-antigravity-move-2aa7)
 (secondary) reports that free, Google AI Pro and Ultra users moved to Antigravity
 CLI. Gemini CLI remains for Code Assist Standard/Enterprise licenses and paid API keys.
 
@@ -157,14 +159,11 @@ if a confirmed or remote call actually works. Otherwise stay at Tier C.
 
 ### DeepSeek
 
-The [DeepSeek function calling docs](https://api-docs.deepseek.com/guides/function_calling)
-describe `tools` and `tool_calls`. The caller executes functions. See also the
-[secondary API guide](https://freakyjolly.com/deepseek-api-function-calling/)
-for the OpenAI/Anthropic-compatible API.
-
-**Developer API · Tier A · M.** In a developer's own agent loop, expose the three
-tools as function definitions and dispatch calls automatically to local MCP.
-Keep command selection outside the model's arguments.
+**Developer API · M.** The [Python wrapper](../adapters/deepseek/README.md)
+maps [DeepSeek function calls](https://api-docs.deepseek.com/guides/tool_calls/)
+to the three local MCP tools. Only the operator sets the app command.
+[Phase 3 mock calls](STAGE3_TESTS.md) exercised real verification and inspection.
+The live API loop is **UNVERIFIED**. Tier A requires observed automatic local calls.
 
 **Consumer app · Tier C · S.** Use the [manual templates](../adapters/tier-c/README.md).
 The [local checks](TIER_C_TEMPLATE_TESTS.md) used no consumer app. A consumer
@@ -205,7 +204,7 @@ execution (2) and editing a copy of the v5 text receipt makes inspection return
 | --- | --- | --- |
 | 1 | [Local snippets](../adapters/README.md) for Claude Code, Codex and Antigravity. [Protocol checks passed, client runs pending](STAGE1_MCP_TESTS.md). | Each client discovers all three tools and meets the live checks. Record Tier B where confirmation is required. |
 | 2 | [Shared Tier C plan and receipt templates](../adapters/tier-c/README.md) for manual use, including DeepSeek's consumer app. [Local CLI checks](TIER_C_TEMPLATE_TESTS.md), clients UNVERIFIED. | A pasted draft validates locally after completion. The blank receipt claims no verdict and the instructions require separate CLI verification and inspection. |
-| 3 | Package the Gemini CLI extension and document the DeepSeek developer wrapper. | Install on an eligible Gemini CLI setup and exercise the wrapper in a developer loop. Both meet the live checks without accepting model-supplied commands. |
+| 3 | [Gemini CLI extension](../adapters/gemini-cli/README.md) and [DeepSeek developer wrapper](../adapters/deepseek/README.md). [Extension installed and connected; mock runs checked](STAGE3_TESTS.md). In-session and live-API paths UNVERIFIED. | Install on an eligible Gemini CLI setup and exercise the wrapper in a developer loop. Both meet the live checks without accepting model-supplied commands. |
 | 4 | Package the WorkBuddy skill and test local and cloud modes separately. | Verify the manual workflow in each mode. Record reachability and prompts per mode. Require the live checks before raising either tier. |
 | 5 | Document the ChatGPT App template workflow and assess remote feasibility. | Demonstrate manual handoff without claiming a live call. Keep Tier C unless a separate product and security review approves a transport and an eligible plan passes live checks. |
 
@@ -225,7 +224,9 @@ DoneWitness 只维护一套本地验证核心。各平台通过配置、技能�
 
 Claude Code、Codex 和 Antigravity 已有本地 MCP 配置示例。[手动模板](../adapters/tier-c/README.md)
 已通过[本地 CLI 检查](TIER_C_TEMPLATE_TESTS.md)，尚未在客户端中实测。
-后续计划包括 Gemini CLI 扩展和 DeepSeek API 封装。通过本地 MCP 或技能自动调用才算 Tier A。
+Gemini CLI 扩展和 DeepSeek API 封装已提供。[第三阶段](STAGE3_TESTS.md)已在 Gemini CLI
+0.71.1 上验证、安装扩展且 MCP 连接成功，并用模拟的 DeepSeek 调用验证了本地应用。
+Gemini CLI 会话内调用、DeepSeek 真实 API 调用尚未验证。通过本地 MCP 或技能自动调用才算 Tier A。
 远程调用、隧道或逐次确认属于 Tier B。手动粘贴模板属于 Tier C，无法实时验证。
 WorkBuddy 本地连通性和 DeepSeek 消费端入口尚未验证。ChatGPT App 最后评估，
 多数个人用户按 Tier C 处理。各平台的实际等级以相应客户端的运行记录为准。

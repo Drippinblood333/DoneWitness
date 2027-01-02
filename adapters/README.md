@@ -1,15 +1,20 @@
 # Local MCP adapters
 
-For manual use without MCP, see the [Tier C plan and receipt templates](tier-c/README.md).
+| Entry point | Setup and verification |
+| --- | --- |
+| Claude Code, Codex and Antigravity | [Local configuration snippets](#install) and [Phase 1 results](../docs/STAGE1_MCP_TESTS.md) |
+| [Gemini CLI extension](gemini-cli/README.md) | Validated, installed and MCP-connected on Gemini CLI 0.71.1. In-session calls **UNVERIFIED**. |
+| [DeepSeek developer API](deepseek/README.md) | [Phase 3 mock runs](../docs/STAGE3_TESTS.md) used real local MCP. Live API **UNVERIFIED**. |
+| [Tier C plan and receipt templates](tier-c/README.md) | Manual handoff without MCP, including the DeepSeek consumer app. |
 
-These snippets start the same DoneWitness stdio server for the
+The snippets, extension and developer example start the same DoneWitness stdio server for the
 [expense app](../examples/expenses_app.py) and [Plan v3](../examples/expenses.plan.json).
 Review both files and the launch command first. The app runs directly with the
 server user's permissions. Use a trusted workspace without credentials.
 
 ## Compatibility
 
-Target DoneWitness commit `<reviewed-commit-SHA>` with `[mcp]`. The
+For the three snippets, target DoneWitness commit `<reviewed-commit-SHA>` with `[mcp]`. The
 [test record](../docs/STAGE1_MCP_TESTS.md) pins the exact core commit checked.
 The published v0.2.0 predates MCP.
 
