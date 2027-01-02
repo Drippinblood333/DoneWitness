@@ -140,6 +140,13 @@ client. Codex and Antigravity CLI listed the configured server. Claude Code was
 unavailable. All three are **protocol-level verified, client end-to-end UNVERIFIED**.
 Automatic calls and per-run prompts remain untested.
 
+The [Gemini CLI extension](adapters/gemini-cli/README.md) and
+[DeepSeek developer wrapper](adapters/deepseek/README.md) use the same
+local server. [Phase 3 checks](docs/STAGE3_TESTS.md) validated and installed the extension on Gemini CLI 0.71.1 (MCP server
+Connected) and exercised PASS and FAIL with simulated DeepSeek calls.
+Gemini in-session calls and the live DeepSeek API remain **UNVERIFIED**.
+The DeepSeek consumer app uses the Tier C templates.
+
 ## Boundaries and details
 
 Direct mode executes the application with your user permissions. Optional Docker

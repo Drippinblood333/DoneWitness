@@ -1,0 +1,16 @@
+{
+  "name": "donewitness",
+  "version": "0.1.0",
+  "description": "Verify a local web app against a reviewed plan and inspect its evidence with DoneWitness.",
+  "mcpServers": {
+    "donewitness": {
+      "command": "/work/DoneWitness/.venv/bin/donewitness-mcp",
+      "args": [
+        "--workspace-root", "/work/DoneWitness",
+        "--base-url", "http://127.0.0.1:8765",
+        "--app-command", "/work/DoneWitness/.venv/bin/python", "examples/expenses_app.py"
+      ]
+    }
+  },
+  "contextFileName": "GEMINI.md"
+}
