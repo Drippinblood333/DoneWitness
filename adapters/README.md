@@ -1,5 +1,7 @@
 # Local MCP adapters
 
+For manual use without MCP, see the [Tier C plan and receipt templates](tier-c/README.md).
+
 These snippets start the same DoneWitness stdio server for the
 [expense app](../examples/expenses_app.py) and [Plan v3](../examples/expenses.plan.json).
 Review both files and the launch command first. The app runs directly with the

@@ -146,7 +146,9 @@ custom connector UI or `~/.workbuddy/mcp.json`. [Skill packages](https://www.ten
 use `SKILL.md` under `~/.workbuddy/skills/` or UI upload. WorkBuddy Code plugins
 can bundle skills, agents, hooks and MCP servers with `.mcp.json` at the plugin root.
 
-**Tier C first · M.** Start with a skill package containing manual templates.
+**Tier C first · M.** Use the [manual templates](../adapters/tier-c/README.md).
+The [CLI checks](TIER_C_TEMPLATE_TESTS.md) did not exercise WorkBuddy.
+Skill packaging and per-mode checks remain in Phase 4.
 A [November 2026 third-party test](https://lianjieqi.ai/articles/install-mcp-skill-in-agents/)
 found that cloud-container tasks could not reach a server on the user's machine.
 Local execution exists but was not retested. Local MCP reachability is
@@ -164,8 +166,9 @@ for the OpenAI/Anthropic-compatible API.
 tools as function definitions and dispatch calls automatically to local MCP.
 Keep command selection outside the model's arguments.
 
-**Consumer app · Tier C · S.** Offer pasteable templates. A consumer plugin or
-MCP entry point is **UNVERIFIED**. API function calling establishes no app access.
+**Consumer app · Tier C · S.** Use the [manual templates](../adapters/tier-c/README.md).
+The [local checks](TIER_C_TEMPLATE_TESTS.md) used no consumer app. A consumer
+plugin or MCP entry point is **UNVERIFIED**. API function calling establishes no app access.
 
 ### ChatGPT App
 
@@ -181,8 +184,10 @@ The guides report admin-created full MCP access including write actions for
 Business, Enterprise and Edu, and read/fetch only for Pro. Free and Plus access
 was unstated in OpenAI help and remains **UNVERIFIED**.
 
-**Tier C for most consumers · S. Tier B at best · L.** Offer templates. Local
-stdio cannot connect directly. A live path would require suitable plan permissions
+**Tier C for most consumers · S. Tier B at best · L.** Use the
+[manual templates](../adapters/tier-c/README.md). The [local checks](TIER_C_TEMPLATE_TESTS.md)
+did not exercise ChatGPT App. Local stdio cannot connect directly.
+A live path would require suitable plan permissions
 and an HTTPS adapter or tunnel. Keep that work outside the local-only design.
 
 ## Rollout and acceptance
@@ -199,7 +204,7 @@ execution (2) and editing a copy of the v5 text receipt makes inspection return
 | Phase | Deliverable | Acceptance criteria |
 | --- | --- | --- |
 | 1 | [Local snippets](../adapters/README.md) for Claude Code, Codex and Antigravity. [Protocol checks passed, client runs pending](STAGE1_MCP_TESTS.md). | Each client discovers all three tools and meets the live checks. Record Tier B where confirmation is required. |
-| 2 | Publish shared Tier C plan and receipt templates for manual use, including DeepSeek's consumer app. | A pasted draft validates locally after completion. The blank receipt claims no verdict and the instructions require separate CLI verification and inspection. |
+| 2 | [Shared Tier C plan and receipt templates](../adapters/tier-c/README.md) for manual use, including DeepSeek's consumer app. [Local CLI checks](TIER_C_TEMPLATE_TESTS.md), clients UNVERIFIED. | A pasted draft validates locally after completion. The blank receipt claims no verdict and the instructions require separate CLI verification and inspection. |
 | 3 | Package the Gemini CLI extension and document the DeepSeek developer wrapper. | Install on an eligible Gemini CLI setup and exercise the wrapper in a developer loop. Both meet the live checks without accepting model-supplied commands. |
 | 4 | Package the WorkBuddy skill and test local and cloud modes separately. | Verify the manual workflow in each mode. Record reachability and prompts per mode. Require the live checks before raising either tier. |
 | 5 | Document the ChatGPT App template workflow and assess remote feasibility. | Demonstrate manual handoff without claiming a live call. Keep Tier C unless a separate product and security review approves a transport and an eligible plan passes live checks. |
@@ -218,8 +223,9 @@ DoneWitness 只维护一套本地验证核心。各平台通过配置、技能�
 核心按冻结的计划执行检查，根据证据生成 PASS、FAIL 或 UNKNOWN 回执。模型不参与判定。
 适配器须注明目标版本或源码提交、所用工具和格式版本。
 
-先验证 Claude Code、Codex 和 Antigravity 的本地 MCP 配置，再提供手动模板、
-Gemini CLI 扩展和 DeepSeek API 封装。通过本地 MCP 或技能自动调用才算 Tier A。
+Claude Code、Codex 和 Antigravity 已有本地 MCP 配置示例。[手动模板](../adapters/tier-c/README.md)
+已通过[本地 CLI 检查](TIER_C_TEMPLATE_TESTS.md)，尚未在客户端中实测。
+后续计划包括 Gemini CLI 扩展和 DeepSeek API 封装。通过本地 MCP 或技能自动调用才算 Tier A。
 远程调用、隧道或逐次确认属于 Tier B。手动粘贴模板属于 Tier C，无法实时验证。
 WorkBuddy 本地连通性和 DeepSeek 消费端入口尚未验证。ChatGPT App 最后评估，
 多数个人用户按 Tier C 处理。各平台的实际等级以相应客户端的运行记录为准。

@@ -1,0 +1,23 @@
+{
+  "schema_version": 3,
+  "task": "Save an expense across page navigation",
+  "criteria": [
+    {
+      "id": "AC-PERSISTENCE",
+      "description": "After saving Book for 9.99 and revisiting the page, the list contains only Book: 9.99",
+      "procedure": {
+        "type": "browser",
+        "steps": [
+          {"type": "navigate", "path": "/"},
+          {"type": "fill", "selector": "#description", "value": "Book"},
+          {"type": "fill", "selector": "#amount", "value": "9.99"},
+          {"type": "click", "selector": "#save"},
+          {"type": "assert_text", "selector": "#status", "text": "Saved"},
+          {"type": "navigate", "path": "/"},
+          {"type": "assert_count", "selector": "#expenses li", "count": 1},
+          {"type": "assert_text", "selector": "#expenses li", "text": "Book: 9.99"}
+        ]
+      }
+    }
+  ]
+}

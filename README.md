@@ -132,7 +132,8 @@ Run only reviewed plans and apps. Use `contents: read` for checkout and add
 The [platform tier](docs/MULTIPLATFORM.md) depends on how the agent calls DoneWitness.
 Tier A means automatic local calls via MCP or a skill.
 Tier B uses remote MCP, a tunnel or confirmation for each run.
-Tier C uses manually pasted plan and receipt templates with no live verification.
+Tier C uses [manual plan and receipt templates](adapters/tier-c/README.md).
+You verify and inspect locally. There is no live verification in the chat.
 
 The [Phase 1 checks](docs/STAGE1_MCP_TESTS.md) passed through the Python MCP
 client. Codex and Antigravity CLI listed the configured server. Claude Code was
