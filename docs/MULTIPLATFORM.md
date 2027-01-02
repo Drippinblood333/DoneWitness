@@ -90,7 +90,7 @@ Rerun the adapter checks before claiming support for a new target.
 
 ## Platform entry points
 
-The platform facts below were checked on 2027-01-01. Tiers describe achievable
+The platform facts below were checked on 2027-01-01 unless noted. Tiers describe achievable
 paths. End-to-end use in each named client remains **UNVERIFIED**. Adapter choices
 and costs are design estimates. **S** covers configuration or templates, **M**
 adds packaging or a local wrapper, and **L** requires a new transport boundary.
@@ -143,19 +143,23 @@ CLI. Gemini CLI remains for Code Assist Standard/Enterprise licenses and paid AP
 
 ### WorkBuddy (Tencent)
 
-[MCP connectors](https://www.tencentcloud.com/document/product/1316/84469) use the
-custom connector UI or `~/.workbuddy/mcp.json`. [Skill packages](https://www.tencentcloud.com/document/product/1316/84483)
-use `SKILL.md` under `~/.workbuddy/skills/` or UI upload. WorkBuddy Code plugins
-can bundle skills, agents, hooks and MCP servers with `.mcp.json` at the plugin root.
+The [WorkBuddy Code plugin API reference](https://www.tencentcloud.com/document/product/1316/84469)
+describes `skills/<name>/SKILL.md`, automatic skill discovery and a root
+`.mcp.json` for bundled servers. The [WorkBuddy Code Agent SDK MCP integration](https://www.tencentcloud.com/document/product/1316/84483)
+(Preview, SDK v0.1.24+) supports stdio, HTTP and SSE. These references were
+checked on 2027-01-02. SDK support alone establishes no client reachability.
 
-**Tier C first · M.** Use the [manual templates](../adapters/tier-c/README.md).
-The [CLI checks](TIER_C_TEMPLATE_TESTS.md) did not exercise WorkBuddy.
-Skill packaging and per-mode checks remain in Phase 4.
+**Tier C · M.** The [WorkBuddy package](../adapters/workbuddy/README.md)
+bundles the skill and operator-configured stdio server. [Phase 4](STAGE4_TESTS.md)
+verified the configuration and local protocol with the Python MCP client.
+WorkBuddy local and cloud modes, including prompts, remain **UNVERIFIED**.
+For the skill alone, use `~/.workbuddy/skills/` or UI upload and follow the
+[manual templates](../adapters/tier-c/README.md).
+
 A [November 2026 third-party test](https://lianjieqi.ai/articles/install-mcp-skill-in-agents/)
 found that cloud-container tasks could not reach a server on the user's machine.
-Local execution exists but was not retested. Local MCP reachability is
-**UNVERIFIED**. Tier A requires an automatic local stdio call. Use Tier B only
-if a confirmed or remote call actually works. Otherwise stay at Tier C.
+Check each mode independently. Tier A requires observed automatic local stdio
+calls. A working call that requires confirmation each time is Tier B.
 
 ### DeepSeek
 
@@ -205,7 +209,7 @@ execution (2) and editing a copy of the v5 text receipt makes inspection return
 | 1 | [Local snippets](../adapters/README.md) for Claude Code, Codex and Antigravity. [Protocol checks passed, client runs pending](STAGE1_MCP_TESTS.md). | Each client discovers all three tools and meets the live checks. Record Tier B where confirmation is required. |
 | 2 | [Shared Tier C plan and receipt templates](../adapters/tier-c/README.md) for manual use, including DeepSeek's consumer app. [Local CLI checks](TIER_C_TEMPLATE_TESTS.md), clients UNVERIFIED. | A pasted draft validates locally after completion. The blank receipt claims no verdict and the instructions require separate CLI verification and inspection. |
 | 3 | [Gemini CLI extension](../adapters/gemini-cli/README.md) and [DeepSeek developer wrapper](../adapters/deepseek/README.md). [Extension installed and connected; mock runs checked](STAGE3_TESTS.md). In-session and live-API paths UNVERIFIED. | Install on an eligible Gemini CLI setup and exercise the wrapper in a developer loop. Both meet the live checks without accepting model-supplied commands. |
-| 4 | Package the WorkBuddy skill and test local and cloud modes separately. | Verify the manual workflow in each mode. Record reachability and prompts per mode. Require the live checks before raising either tier. |
+| 4 | [WorkBuddy skill package](../adapters/workbuddy/README.md). [Local configuration and protocol checks passed](STAGE4_TESTS.md). Local and cloud client modes UNVERIFIED, Tier C. | Verify the manual workflow in each mode. Record reachability and prompts per mode. Require the live checks before raising either tier. |
 | 5 | Document the ChatGPT App template workflow and assess remote feasibility. | Demonstrate manual handoff without claiming a live call. Keep Tier C unless a separate product and security review approves a transport and an eligible plan passes live checks. |
 
 ## Open questions
@@ -228,5 +232,7 @@ Gemini CLI 扩展和 DeepSeek API 封装已提供。[第三阶段](STAGE3_TESTS.
 0.71.1 上验证、安装扩展且 MCP 连接成功，并用模拟的 DeepSeek 调用验证了本地应用。
 Gemini CLI 会话内调用、DeepSeek 真实 API 调用尚未验证。通过本地 MCP 或技能自动调用才算 Tier A。
 远程调用、隧道或逐次确认属于 Tier B。手动粘贴模板属于 Tier C，无法实时验证。
-WorkBuddy 本地连通性和 DeepSeek 消费端入口尚未验证。ChatGPT App 最后评估，
+[WorkBuddy 技能包](../adapters/workbuddy/README.md)已通过[第四阶段](STAGE4_TESTS.md)的配置和本地 MCP
+协议检查。WorkBuddy 本地和云端模式的连通性及授权提示均未实测，暂按 Tier C 处理。
+DeepSeek 消费端入口尚未验证。ChatGPT App 最后评估，
 多数个人用户按 Tier C 处理。各平台的实际等级以相应客户端的运行记录为准。

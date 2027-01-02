@@ -1,0 +1,7 @@
+{
+  "name": "donewitness",
+  "description": "Verify local web apps against a reviewed DoneWitness plan and inspect the evidence receipt.",
+  "repository": "https://github.com/Drippinblood333/DoneWitness",
+  "license": "MIT",
+  "keywords": ["donewitness", "verification", "playwright", "mcp"]
+}
